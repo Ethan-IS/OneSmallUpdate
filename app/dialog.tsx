@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Download, X } from "lucide-react";
 import { type Locale } from "../lib/base";
+import { type Deal, proposal } from "../lib/estimate";
 import { calendar, kst } from "../lib/deadline";
 import { labelFor, makeArchive } from "../lib/documents";
-import { responseDraft, type Review } from "../lib/review";
+import { responseDraft, type Review, type ReplyEdits } from "../lib/review";
 
-export type Panel = "help" | "scope" | "deadline" | "files";
+export type Panel =
+  | "help"
+  | "scope"
+  | "deadline"
+  | "files"
+  | "estimate"
+  | "follow"
+  | "ocr"
+  | "record";
 export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -82,8 +91,14 @@ export function Guide({ locale }: { locale: Locale }) {
       <h3>{en ? "Find the change" : "추가 요청 확인"}</h3>
       <p>
         {en
-          ? "The scope review pairs potential new requests with lines from the original. Check the quotes before copying the reply."
-          : "새로운 요청으로 보이는 문장을 기존 범위와 대조합니다. 근거를 확인한 뒤 회신을 복사하세요."}
+          ? "The scope review pairs potential new requests with lines from the original. Check the quotes before copying. Open Review evidence to compare the rules and model on your own message. Editing the inputs or replacing attachments resets the draft."
+          : "새로운 요청으로 보이는 문장을 기존 범위와 대조합니다. 판단 근거에서 규칙과 모델의 결과를 대조한 뒤 회신을 복사하세요. 입력이나 첨부 파일을 바꾸면 초안이 초기화됩니다."}
+      </p>
+      <h3>{en ? "Estimate and follow up" : "추가 견적과 고객 답변"}</h3>
+      <p>
+        {en
+          ? "Enter your hours and rate to add a proposed price. Paste the client's reply and check which requests can proceed. Applying the review recalculates the estimate and can replace a deadline or form edition. No email is sent."
+          : "작업별 시간과 단가를 입력하면 회신에 견적을 넣을 수 있습니다. 고객 답변을 붙여 넣고 진행할 항목을 확인하면 견적과 마감, 양식 요건을 갱신합니다. 메일은 발송하지 않습니다."}
       </p>
       <h3>{en ? "Check both clocks" : "서로 다른 마감 확인"}</h3>
       <p>
@@ -94,8 +109,8 @@ export function Guide({ locale }: { locale: Locale }) {
       <h3>{en ? "Pack the right edition" : "올바른 양식 선택"}</h3>
       <p>
         {en
-          ? "List required form IDs and versions in your text, for example OPS-14 v2. A newer instruction for the same ID supersedes the earlier one. Add up to 5 text PDFs, each up to 10 MB and 40 pages. Check the matched codes before downloading."
-          : "요청문에 OPS-14 v2 같은 서류 번호와 버전을 적으세요. 같은 번호는 새 요청의 버전을 우선합니다. 텍스트 PDF를 최대 5개까지 추가하고, 일치한 코드를 확인한 뒤 다운로드하세요. 파일당 최대 10MB, 40쪽입니다."}
+          ? "List required form IDs and versions in your text, for example OPS-14 v2. Use PDFs with a labelled form code or a standalone ID heading. The latest explicit revision for each ID takes priority. Add up to 5 PDFs, each up to 10 MB and 40 pages. For image-only scans, run OCR and check the extracted text before using it. Check the matched codes before downloading."
+          : "요청문에 OPS-14 v2 같은 서류 번호와 버전을 적으세요. PDF에 양식 번호가 항목이나 독립된 제목으로 표시되어야 합니다. 같은 번호는 새 요청의 버전을 우선합니다. 스캔본은 OCR로 읽고 추출한 내용을 직접 확인하세요. PDF를 최대 5개까지 추가하고, 일치한 코드를 확인한 뒤 다운로드하세요. 파일당 최대 10MB, 40쪽입니다."}
       </p>
       <h3>{en ? "On this device" : "기기 안에서 처리"}</h3>
       <p>
@@ -111,7 +126,15 @@ export function Evidence({
   panel,
   review,
   locale,
+  edits,
+  onEdit,
+  deal,
+  open,
 }: {
+  deal: Deal;
+  open: (panel: Panel) => void;
+  edits: ReplyEdits;
+  onEdit: (edits: ReplyEdits) => void;
   panel: Exclude<Panel, "help">;
   review: Review;
   locale: Locale;
@@ -119,17 +142,39 @@ export function Evidence({
   const en = locale === "en";
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState(() => responseDraft(review, locale));
+  const excluded = edits.excluded ?? [];
+  const added = edits.added ?? [];
+  const initialDraft = responseDraft(review, locale, edits, deal);
+  const outdated =
+    !!edits.basedOn &&
+    edits.basedOn !== initialDraft &&
+    edits.text !== undefined &&
+    edits.text !== initialDraft;
+  const estimate = proposal(review, deal, edits);
+  const draft = edits.text ?? initialDraft;
+  const manual = draft !== initialDraft;
   const { scope, timing, files } = review;
   const replyField = useRef<HTMLTextAreaElement>(null);
-  const origin = (source: "original" | "update") =>
+  function choose(quote: string, flagged: boolean) {
+    const list = flagged ? excluded : added;
+    const next = list.includes(quote)
+      ? list.filter((item) => item !== quote)
+      : [...list, quote];
+    onEdit(flagged ? { added, excluded: next } : { added: next, excluded });
+    setFeedback("");
+  }
+  const origin = (source: "original" | "update" | "reply") =>
     source === "original"
       ? en
         ? "Original brief"
         : "기존 의뢰서"
-      : en
-        ? "Client update"
-        : "추가 요청";
+      : source === "reply"
+        ? en
+          ? "Client reply"
+          : "고객 답변"
+        : en
+          ? "Client update"
+          : "추가 요청";
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(draft);
@@ -162,9 +207,13 @@ export function Evidence({
     return (
       <>
         <p className="muted">
-          {en
-            ? "Review the source lines before using the draft."
-            : "회신 전 근거가 된 원문을 확인하세요."}
+          {manual && (scope.length > 0 || review.otherLines.length > 0)
+            ? en
+              ? "Your edits are kept here. Restore the draft to change which requests it includes."
+              : "수정한 회신을 유지하고 있습니다. 항목을 다시 선택하려면 초안을 되돌리세요."
+            : en
+              ? "Review the source lines and choose what to include in your reply."
+              : "근거가 된 원문을 보고 회신에 넣을 내용만 선택하세요."}
         </p>
         {scope.length === 0 && (
           <p>
@@ -174,20 +223,41 @@ export function Evidence({
           </p>
         )}
         {scope.map((item, i) => (
-          <div key={i} className="evidence">
-            <b>
-              {item.kind === "remove"
-                ? en
-                  ? "Removal requested"
-                  : "삭제 요청"
-                : item.kind === "verify"
+          <div key={item.quote} className="evidence">
+            <div className="scope-choice">
+              <b>
+                {item.kind === "remove"
                   ? en
-                    ? "Check scope"
-                    : "범위 확인"
-                  : en
-                    ? "Requested change"
-                    : "변경 요청"}
-            </b>
+                    ? "Removal requested"
+                    : "삭제 요청"
+                  : item.kind === "verify"
+                    ? en
+                      ? "Check scope"
+                      : "범위 확인"
+                    : en
+                      ? "Requested change"
+                      : "변경 요청"}
+              </b>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!excluded.includes(item.quote)}
+                  disabled={manual}
+                  aria-describedby={"request-" + i}
+                  onChange={() => choose(item.quote, true)}
+                />
+                {en ? "Include in reply" : "회신에 포함"}
+              </label>
+            </div>
+            {item.semantic && (
+              <small>
+                {en
+                  ? (review.engine === "gemini" ? "Gemini Nano" : "MiniLM") +
+                    " flagged a possible request from the wording. Confirm the intent with your client."
+                  : (review.engine === "gemini" ? "Gemini Nano" : "MiniLM") +
+                    "이 문맥에서 제안으로 읽히는 부분을 찾았습니다. 실제 요청인지 고객에게 확인하세요."}
+              </small>
+            )}
             {item.basis && (
               <>
                 <small>{origin("original")}</small>
@@ -195,14 +265,64 @@ export function Evidence({
               </>
             )}
             <small>{origin("update")}</small>
-            <blockquote>{item.quote}</blockquote>
+            <blockquote id={"request-" + i}>{item.quote}</blockquote>
           </div>
         ))}
+        {review.otherLines.length > 0 && (
+          <details
+            className="other-lines"
+            open={!scope.length || added.length > 0}
+          >
+            <summary>
+              {en ? "Other lines to review" : "직접 확인할 다른 문장"} ·{" "}
+              {review.otherLines.length}
+            </summary>
+            <p className="muted">
+              {en
+                ? "These lines were not flagged. Select any you want to ask about."
+                : "자동으로 선택되지 않은 문장입니다. 체크하면 회신에 확인 질문으로 들어갑니다."}
+            </p>
+            {review.otherLines.map((line) => (
+              <label key={line}>
+                <input
+                  type="checkbox"
+                  disabled={manual}
+                  checked={added.includes(line)}
+                  onChange={() => choose(line, false)}
+                />
+                <span>{line}</span>
+              </label>
+            ))}
+          </details>
+        )}
         {review.truncated && (
           <p className="caution">
             {en
-              ? "Only the first 32 brief lines and 24 update lines were compared. Split the text to check the rest."
-              : "기존 범위 32문장, 새 요청 24문장까지 비교했습니다. 나눠서 검토하세요."}
+              ? "Comparison is limited to 32 brief lines and 24 request candidates. Up to 48 update lines are available for manual review. Split longer text."
+              : "기존 범위 32문장과 요청 후보 24문장까지 비교합니다. 원문은 최대 48개까지 선택할 수 있습니다. 긴 메시지는 나눠서 검토하세요."}
+          </p>
+        )}
+        {estimate.rows.some((row) => row.eligible) && (
+          <div className="reply-top">
+            <button onClick={() => open("estimate")}>
+              {deal.pricing
+                ? en
+                  ? "Edit estimate"
+                  : "견적 수정"
+                : en
+                  ? "Add estimate"
+                  : "견적 추가"}
+            </button>
+            <button onClick={() => open("follow")}>
+              {en ? "Review client reply" : "고객 답변 검토"}
+            </button>
+          </div>
+        )}
+        {outdated && (
+          <p className="caution" role="alert">
+            {en
+              ? "The review changed. Your edits are preserved. Restore the updated draft or confirm your own text before copying."
+              : "검토 내용이 바뀌어 수정한 회신을 보관했습니다. 최신 초안을 불러오거나 직접 수정한 내용을 확인한 뒤 복사하세요."}
           </p>
         )}
         <label className="draft-label" htmlFor="reply">
@@ -213,12 +333,47 @@ export function Evidence({
           ref={replyField}
           value={draft}
           onChange={(e) => {
-            setDraft(e.target.value);
+            onEdit({
+              excluded,
+              added,
+              text: e.target.value,
+              basedOn: edits.basedOn ?? initialDraft,
+            });
             setFeedback("");
           }}
           rows={8}
         />
-        <button className="primary" disabled={!draft.trim()} onClick={copy}>
+        {outdated && (
+          <button
+            className="reset-draft"
+            onClick={() => onEdit({ ...edits, basedOn: initialDraft })}
+          >
+            {en ? "Keep my text" : "내가 작성한 문구 유지"}
+          </button>
+        )}
+        {manual && (
+          <button
+            className="reset-draft"
+            type="button"
+            onClick={() => {
+              onEdit({ excluded, added });
+              setFeedback("");
+            }}
+          >
+            {outdated
+              ? en
+                ? "Load updated draft"
+                : "최신 초안 불러오기"
+              : en
+                ? "Restore original draft"
+                : "원래 초안으로 되돌리기"}
+          </button>
+        )}
+        <button
+          className="primary"
+          disabled={!draft.trim() || outdated}
+          onClick={copy}
+        >
           {feedback === (en ? "Copied" : "복사 완료") ? <Check /> : <Copy />}
           {en ? "Copy reply" : "회신 복사"}
         </button>

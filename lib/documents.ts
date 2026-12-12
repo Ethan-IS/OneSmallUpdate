@@ -4,7 +4,7 @@ type Requirement = {
   code: string;
   version: string;
   evidence: string;
-  source: "original" | "update";
+  source: "original" | "update" | "reply";
 };
 type FileStatus = "match" | "outdated" | "unverified" | "ambiguous" | "invalid";
 export type InspectedFile = {
@@ -83,38 +83,145 @@ export const labelFor = (r: Pick<Requirement, "code" | "version">) =>
 
 // A short identifier is more reliable than a filename. Only structured form codes qualify.
 const formID =
-  /(?<![A-Za-z0-9-])([A-Z]{1,12}[-_]\d{1,6}[A-Z]?)(?![A-Za-z0-9-])(?:[ \t]*(?:rev(?:ision)?\.?|ver(?:sion)?\.?|v|개정)\s*[:.#-]?\s*(\d+(?:\.\d+)*))?/gi;
+  /(?<![A-Za-z0-9-])(?!(?:UTC|GMT)-)([A-Z]{1,12}[-_]\d{1,6}[A-Z]?)(?![A-Za-z0-9-])(?:[ \t]*(?:rev(?:ision)?\.?|ver(?:sion)?\.?|v|개정)\s*[:.#-]?\s*(\d+(?:\.\d+)*)(?![A-Za-z0-9_-]|\.\d))?/gi;
 export const mentionsForm = (text: string) => new RegExp(formID).test(text);
 
+function readCode(
+  match: RegExpMatchArray,
+  evidence: string,
+  source: Requirement["source"],
+): Requirement {
+  return {
+    code: match[1].toUpperCase().replace("_", "-"),
+    version: match[2] || "",
+    source,
+    evidence,
+  };
+}
+
+// Only discard the superseded side of an explicit same-form replacement.
+// Adjacent versions joined by "or" still need a human decision.
 function references(text: string, source: Requirement["source"]) {
   const refs: Requirement[] = [];
   for (const row of text.normalize("NFKC").split(/\n+|(?<=[.!?])\s+/)) {
-    for (const match of row.matchAll(formID)) {
-      refs.push({
-        code: match[1].toUpperCase().replace("_", "-"),
-        version: match[2] || "",
-        source,
-        evidence: row.trim().replace(/\s+/g, " "),
-      });
+    const evidence = row.trim().replace(/\s+/g, " ");
+    const matches = [...evidence.matchAll(formID)];
+    const codes = matches.map((m) => readCode(m, evidence, source));
+    const superseded = new Set<number>();
+    for (let i = 1; i < matches.length; i++) {
+      if (codes[i - 1].code !== codes[i].code) continue;
+      const previous = matches[i - 1];
+      const between = evidence
+        .slice(previous.index + previous[0].length, matches[i].index)
+        .trim();
+      const before = evidence.slice(0, previous.index);
+      if (
+        /^(?:→|->|대신|말고|에서|을 대신해|를 대신해)$/i.test(between) ||
+        (/^with$/i.test(between) && /\breplace\s*$/i.test(before)) ||
+        (/^to$/i.test(between) &&
+          /\b(?:from|change|update|switch)\s*$/i.test(before))
+      )
+        superseded.add(i - 1);
+      if (/^(?:instead of|replaces|rather than)$/i.test(between))
+        superseded.add(i);
     }
+    codes.forEach((code, i) => {
+      if (!superseded.has(i)) refs.push(code);
+    });
   }
   return refs;
+}
+
+const identityField =
+  /^(?:(?:form|document|doc)(?:\s*(?:code|id|number|no\.?))?|(?:양식|서식|문서)(?:\s*(?:코드|번호|ID))?)\s*[:#-]?\s*$/i;
+const obsolete =
+  /(?:^|[-–—|[(]\s*|^(?:status|상태)\s*[:=-]\s*)(?:superseded|obsolete|void|폐기본?|구양식)[)\]]?$/i;
+
+// A reference in the body is not the PDF's identity. Prefer labelled fields
+// and otherwise accept standalone form headings. Never infer from the filename.
+export function documentIdentity(text: string) {
+  const fields: Requirement[] = [];
+  const headings: Requirement[] = [];
+  let retired = "";
+  for (const raw of text.normalize("NFKC").split(/\n+/)) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (obsolete.test(line)) retired = line;
+    const matches = [...line.matchAll(formID)];
+    if (!matches.length) continue;
+    const first = matches[0];
+    const prefix = line.slice(0, first.index).trim();
+    const suffix = line.slice(first.index + first[0].length).trim();
+    const labelled = identityField.test(prefix);
+    if (!labelled && (prefix || (suffix && !/^[-–—|[(]/.test(suffix))))
+      continue;
+    const group = labelled ? fields : headings;
+    for (const match of matches) group.push(readCode(match, line, "original"));
+  }
+  return { refs: fields.length ? fields : headings, retired };
+}
+
+// Multilingual OCR sometimes turns the letters of a form ID into digits.
+// Require a labelled field, same line, matching number and identical revision.
+// Never change a valid ID or infer one from the requested list.
+export function scanCodeCandidates(text: string, english?: string) {
+  const lines = text.trim().split(/\n/);
+  const second = english?.trim().split(/\n/);
+  const suggestions: { before: string; after: string }[] = [];
+  let retry = false;
+  if (second && second.length !== lines.length)
+    return { text, retry, suggestions };
+  const corrected = lines.map((line, i) => {
+    const candidate =
+      /([A-Z0-9]{1,12})[-_](\d{1,6}[A-Z]?)\s*v\s*(\d+(?:\.\d+)*)\s*$/i.exec(
+        line,
+      );
+    if (
+      !candidate ||
+      !/\d/.test(candidate[1]) ||
+      !identityField.test(line.slice(0, candidate.index).trim())
+    )
+      return line;
+    retry = true;
+    if (!second) return line;
+    const matches = [...second[i].matchAll(formID)];
+    if (matches.length !== 1) return line;
+    const match = matches[0];
+    if (
+      match[1].length !== candidate[1].length + 1 + candidate[2].length ||
+      !match[1]
+        .toUpperCase()
+        .replace("_", "-")
+        .endsWith("-" + candidate[2].toUpperCase()) ||
+      match[2] !== candidate[3]
+    )
+      return line;
+    const after = match[1].toUpperCase().replace("_", "-") + " v" + match[2];
+    suggestions.push({ before: candidate[0].trim(), after });
+    return line.slice(0, candidate.index) + after;
+  });
+  return { text: corrected.join("\n"), retry, suggestions };
 }
 
 export function inspectFiles(
   original: string,
   update: string,
   files: Attachment[],
+  reply = "",
 ): FileCheck {
   const required = new Map<string, Requirement>();
   const conflicting = new Set<string>();
   for (const ref of [
     ...references(original, "original"),
     ...references(update, "update"),
+    ...references(reply, "reply"),
   ]) {
     const prior = required.get(ref.code);
     if (
-      /\b(?:no longer required|omit|disregard|do not submit)\b|제출\s*불필요|제외해/i.test(
+      (ref.source === "reply" &&
+        /\?|？|\b(?:maybe|if|unless|might|possibly)\b|혹시|미정|검토/i.test(
+          ref.evidence,
+        )) ||
+      /\b(?:no longer required|omit|disregard|(?:do not|don’t|don't|never) (?:use|submit|include)|not required)\b|제출\s*불필요|제외해|(?:사용|제출)하지\s*마/i.test(
         ref.evidence,
       )
     ) {
@@ -136,27 +243,22 @@ export function inspectFiles(
   const candidates = new Map<string, InspectedFile[]>();
   const items = files.map<InspectedFile>((file) => {
     if (file.issue) return { file, status: "invalid", evidence: "" };
-    const refs = references(file.text, "original");
+    const { refs, retired } = documentIdentity(file.text);
     const relevant = refs.filter((r) => required.has(r.code));
     const evidence = [
-      ...new Set((relevant.length ? relevant : refs).map((r) => r.evidence)),
+      ...new Set([retired, ...refs.map((r) => r.evidence)].filter(Boolean)),
     ]
       .slice(0, 4)
       .join(" · ");
     if (!relevant.length) return { file, status: "unverified", evidence };
-    const unique = [...new Set(relevant.map(labelFor))];
+    if (retired) return { file, status: "outdated", evidence };
+    const unique = [...new Set(refs.map(labelFor))];
     if (unique.length > 1) {
       relevant.forEach((r) => conflicting.add(r.code));
       return { file, status: "ambiguous", evidence };
     }
     const ref = relevant[0];
     const wanted = required.get(ref.code)!;
-    if (
-      /(?:^|\n)\s*(?:SUPERSEDED|OBSOLETE|VOID|폐기본|구양식)\s*(?:\n|$)/i.test(
-        file.text,
-      )
-    )
-      return { file, status: "outdated", evidence };
     if (wanted.version && ref.version !== wanted.version) {
       return {
         file,

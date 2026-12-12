@@ -8,6 +8,8 @@ import {
   FileText,
   Plus,
   ReceiptText,
+  Calculator,
+  MessageSquareText,
   Trash2,
   X,
 } from "lucide-react";
@@ -20,9 +22,30 @@ import {
   type Project,
 } from "../lib/base";
 import { readPDF } from "../lib/documents";
-import { reviewProject, type Phase, type Review } from "../lib/review";
+import {
+  reviewProject,
+  type Phase,
+  type Review,
+  type ReplyEdits,
+} from "../lib/review";
 import { Guide, Evidence, Overlay, type Panel } from "./dialog";
 import { phaseName, Receipt } from "./receipt";
+import { EstimatePanel, FollowUpPanel } from "./terms";
+import { ReviewRecord } from "./record";
+import { ScanPanel } from "./scan";
+import { applyReply } from "../lib/followup";
+import {
+  proposal,
+  quoteExample,
+  samplePricing,
+  type Deal,
+} from "../lib/estimate";
+
+type Sample = "brief" | "quote" | "indirect";
+const indirect = {
+  en: "It would be great if this worked offline. Use OPS-14 v2. Portal deadline Dec 18, 2026 at 16:00 UTC.",
+  ko: "지하철에서 신호가 끊겨도 댓글을 쓸 수 있을까요? 양식은 OPS-14 v2를 써주세요. 마감은 2026년 12월 19일 01:00 KST입니다.",
+};
 
 const initial: Project = {
   original: examples.en.original,
@@ -33,6 +56,7 @@ const empty: Project = { original: "", update: "", files: [] };
 function issueLabel(file: Attachment, en: boolean) {
   if (!file.issue)
     return (
+      (file.ocr ? (en ? "OCR checked · " : "OCR 확인 · ") : "") +
       (file.file.size / 1024).toFixed(1) +
       " KB · " +
       (en
@@ -50,15 +74,20 @@ function issueLabel(file: Attachment, en: boolean) {
       ? "Password protected. Use an unlocked copy."
       : "암호가 설정되어 있습니다. 잠금 해제 후 추가하세요.",
     unreadable: en
-      ? "No text found. Try a searchable PDF."
-      : "추출할 텍스트가 없습니다. 텍스트 PDF를 넣으세요.",
+      ? "Scan detected. Check the form with OCR."
+      : "스캔 문서입니다. OCR로 확인하세요.",
   }[file.issue];
 }
 
 export default function App() {
   const [locale, setLocale] = useState<Locale>("en");
   const [project, setProject] = useState<Project>(initial);
-  const [review, setReview] = useState<Review | null>(null);
+  const [baseReview, setReview] = useState<Review | null>(null);
+  const [deals, setDeals] = useState<Partial<Record<Locale | "own", Deal>>>({});
+  const [scenario, setScenario] = useState<Sample>("brief");
+  const quoted = scenario === "quote";
+  const [scan, setScan] = useState<Attachment | null>(null);
+  const [drafts, setDrafts] = useState<Partial<Record<Locale, ReplyEdits>>>({});
   const [phase, setPhase] = useState<Phase | null>("files");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [error, setError] = useState("");
@@ -67,7 +96,22 @@ export default function App() {
   const active = useRef<AbortController | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const en = locale === "en";
+  const key = demo ? locale : "own";
+  const deal = deals[key] ?? {};
+  const edits = drafts[locale] ?? {};
+  const review = baseReview
+    ? applyReply(baseReview, project, deal.reply)
+    : null;
+  const estimate = review ? proposal(review, deal, edits) : null;
+  function save(value: Deal, showReply = false) {
+    setDeals({ ...deals, [key]: value });
+    setPanel(showReply ? "scope" : null);
+  }
   const titles = {
+    record: en ? "Review evidence" : "판단 근거",
+    estimate: en ? "Estimate extras" : "추가 작업 견적",
+    follow: en ? "Review client reply" : "고객 답변 검토",
+    ocr: en ? "Verify a scan" : "스캔 문서 확인",
     help: en ? "How it works" : "사용 방법",
     scope: en ? "Scope & reply" : "작업 범위와 회신",
     deadline: en ? "Deadline check" : "마감 확인",
@@ -88,6 +132,12 @@ export default function App() {
     stop();
     setError("");
     setReview(null);
+    setDrafts({});
+    setDeals(
+      next.original === project.original && next.update === project.update
+        ? { own: deal }
+        : {},
+    );
     setProject(next);
     setDemo(false);
   }
@@ -95,6 +145,7 @@ export default function App() {
     input: Project,
     signal: AbortSignal,
     shiftFocus: boolean,
+    quick = false,
   ) {
     if (!input.original.trim() || !input.update.trim()) {
       setError(
@@ -113,6 +164,7 @@ export default function App() {
           if (!signal.aborted) setPhase(p);
         },
         signal,
+        !quick,
       );
       signal.throwIfAborted();
       setReview(report);
@@ -132,15 +184,44 @@ export default function App() {
       if (!signal.aborted) setPhase(null);
     }
   }
-  async function loadExample(lang: Locale, shiftFocus: boolean) {
+  async function loadExample(
+    lang: Locale,
+    shiftFocus: boolean,
+    example: Sample = "brief",
+  ) {
     const signal = begin();
     const sample = examples[lang];
+    const withEstimate = example === "quote";
+    // Start fetching the known sample's encoder while PDF.js reads its files.
+    // Leave English to the built-in model when the browser offers that API.
+    if (lang === "ko" || !("LanguageModel" in globalThis)) {
+      void import("../lib/localModel")
+        .then(({ prepareModel }) =>
+          signal.aborted
+            ? undefined
+            : prepareModel(lang === "ko" ? "multi" : "en"),
+        )
+        .catch(() => {}); // reviewProject labels fallback and handles retries.
+    }
     const input: Project = {
       original: sample.original,
-      update: sample.update,
+      update: withEstimate
+        ? [...quoteExample[lang].asks, quoteExample[lang].update].join(" ")
+        : example === "indirect"
+          ? indirect[lang]
+          : sample.update,
       files: [],
     };
     setDemo(true);
+    const reset = !demo || lang === locale || scenario !== example;
+    setScenario(example);
+    if (reset) setDrafts({});
+    setDeals((current) => {
+      const book = reset ? {} : current;
+      return withEstimate && !book[lang]
+        ? { ...book, [lang]: { pricing: samplePricing(lang) } }
+        : book;
+    });
     setReview(null);
     setProject(input);
     setPhase("files");
@@ -173,7 +254,16 @@ export default function App() {
     }
   }
   useEffect(() => {
-    void loadExample("en", false);
+    const params = new URLSearchParams(window.location.search);
+    const chosen = params.get("demo");
+    const lang = params.get("lang") === "ko" ? "ko" : "en";
+    setLocale(lang);
+    document.documentElement.lang = lang;
+    void loadExample(
+      lang,
+      chosen === "quote" || chosen === "indirect",
+      chosen === "quote" || chosen === "indirect" ? chosen : "brief",
+    );
     return () => active.current?.abort();
   }, []);
   function switchLanguage(next: Locale) {
@@ -181,7 +271,7 @@ export default function App() {
     document.documentElement.lang = next;
     setLocale(next);
     setError("");
-    if (demo) void loadExample(next, false);
+    if (demo) void loadExample(next, false, scenario);
   }
   async function addFiles(list: FileList | null) {
     if (!list?.length || phase === "files") return;
@@ -199,9 +289,11 @@ export default function App() {
       return;
     }
     const signal = begin();
+    setDeals({ own: deal });
     setDemo(false);
     setPhase("files");
     setReview(null);
+    setDrafts({});
     const files = await Promise.all(incoming.map(readPDF));
     if (!signal.aborted) {
       setProject((p) => ({ ...p, files: [...p.files, ...files] }));
@@ -354,8 +446,8 @@ export default function App() {
                     {phase === "files"
                       ? phaseName("files", en)
                       : en
-                        ? "Drop text PDFs here or browse · Up to 5 files"
-                        : "텍스트 PDF를 놓거나 클릭하여 추가 · 최대 5개"}
+                        ? "Drop PDFs here or browse · Up to 5 files"
+                        : "PDF를 놓거나 클릭하여 추가 · 최대 5개"}
                   </button>
                 )}
                 {project.files.map((doc) => (
@@ -369,6 +461,18 @@ export default function App() {
                         {issueLabel(doc, en)}
                       </span>
                     </div>
+                    {doc.issue === "unreadable" && (
+                      <button
+                        type="button"
+                        className="ocr-open"
+                        onClick={() => {
+                          setScan(doc);
+                          setPanel("ocr");
+                        }}
+                      >
+                        OCR
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="icon-btn"
@@ -385,19 +489,40 @@ export default function App() {
                   </div>
                 ))}
               </div>
-              {!!project.files.length && (
-                <button
-                  type="button"
-                  className="add"
-                  disabled={
-                    phase === "files" || project.files.length >= MAX_FILES
-                  }
-                  onClick={() => picker.current?.click()}
-                >
-                  <Plus />
-                  {en ? "Add PDFs" : "PDF 추가"}
-                </button>
-              )}
+              <div className="file-actions">
+                {!!project.files.length && (
+                  <button
+                    type="button"
+                    className="add"
+                    disabled={
+                      phase === "files" || project.files.length >= MAX_FILES
+                    }
+                    onClick={() => picker.current?.click()}
+                  >
+                    <Plus />
+                    {en ? "Add PDFs" : "PDF 추가"}
+                  </button>
+                )}
+                {demo && (
+                  <button
+                    className="try-quote"
+                    type="button"
+                    disabled={!!phase}
+                    onClick={() =>
+                      loadExample(locale, true, quoted ? "indirect" : "quote")
+                    }
+                  >
+                    {quoted ? <MessageSquareText /> : <Calculator />}
+                    {quoted
+                      ? en
+                        ? "Try an indirect request"
+                        : "간접 요청 예시"
+                      : en
+                        ? "Try a $900 update"
+                        : "90만 원 견적 예시"}
+                  </button>
+                )}
+              </div>
             </div>
             {error && (
               <p className="caution" role="alert">
@@ -418,15 +543,72 @@ export default function App() {
             review={review}
             phase={phase}
             open={setPanel}
+            estimate={estimate}
+            deal={deal}
+            quick={() => void analyze(project, begin(), true, true)}
           />
         </div>
       </main>
       {panel && (
-        <Overlay title={titles[panel]} close={() => setPanel(null)}>
+        <Overlay key={panel} title={titles[panel]} close={() => setPanel(null)}>
           {panel === "help" ? (
             <Guide locale={locale} />
+          ) : panel === "record" && baseReview && review ? (
+            <ReviewRecord
+              original={baseReview}
+              review={review}
+              locale={locale}
+              deal={deal}
+              edits={edits}
+              open={setPanel}
+            />
+          ) : panel === "ocr" && scan ? (
+            <ScanPanel
+              doc={scan}
+              locale={locale}
+              onConfirm={(verified) => {
+                edit({
+                  ...project,
+                  files: project.files.map((x) =>
+                    x.id === verified.id ? verified : x,
+                  ),
+                });
+                setScan(null);
+                setPanel(null);
+              }}
+            />
+          ) : panel === "estimate" && baseReview ? (
+            <EstimatePanel
+              locale={locale}
+              original={baseReview}
+              edits={edits}
+              deal={deal}
+              save={save}
+            />
+          ) : panel === "follow" && baseReview ? (
+            <FollowUpPanel
+              locale={locale}
+              original={baseReview}
+              edits={edits}
+              deal={deal}
+              save={save}
+              project={project}
+              sample={demo && quoted}
+            />
           ) : (
-            review && <Evidence locale={locale} review={review} panel={panel} />
+            review && (
+              <Evidence
+                deal={deal}
+                open={setPanel}
+                locale={locale}
+                review={review}
+                panel={panel}
+                edits={drafts[locale] ?? {}}
+                onEdit={(value) =>
+                  setDrafts((previous) => ({ ...previous, [locale]: value }))
+                }
+              />
+            )
           )}
         </Overlay>
       )}

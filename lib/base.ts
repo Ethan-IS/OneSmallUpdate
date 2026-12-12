@@ -26,6 +26,7 @@ export type Attachment = {
   file: File;
   text: string;
   pages: number;
+  ocr?: boolean;
   issue?: "locked" | "unreadable" | "large" | "invalid";
 };
 export type Project = { original: string; update: string; files: Attachment[] };

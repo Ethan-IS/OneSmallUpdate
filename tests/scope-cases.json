@@ -1,0 +1,50 @@
+[
+  {
+    "language": "en",
+    "brief": "Build a client portal with project lists and comments.",
+    "flag": [
+      "Could you add account recovery?",
+      "Can the auditors get read-only access?",
+      "Would it be possible to turn a comment into a task?",
+      "Team leads should be able to assign work to a colleague.",
+      "We'd love to get notified when a project is overdue.",
+      "Keep comments unchanged, but include a calendar view.",
+      "One more detail, an activity log for each project.",
+      "Please remove comments from the portal."
+    ],
+    "skip": [
+      "Thanks for getting this done.",
+      "Let's keep the portal as agreed.",
+      "Thursday’s meeting went well.",
+      "Build a client portal with project lists and comments.",
+      "The design looks fantastic.",
+      "We reviewed the proposal last night.",
+      "The portal deadline is Dec 18, 2026 at 16:00 UTC.",
+      "Use handoff form OPS-14 v2 instead."
+    ]
+  },
+  {
+    "language": "ko",
+    "brief": "고객 포털에 프로젝트 목록과 댓글을 구현합니다.",
+    "flag": [
+      "파일 업로드도 추가해 주세요.",
+      "협력사마다 접근 권한이 따로 있으면 좋겠어요.",
+      "외부 고객도 진행률을 볼 수 있을까요?",
+      "담당자가 댓글을 수정할 수 있어야 합니다.",
+      "매주 금요일에 요약 메일을 받았으면 해요.",
+      "기존 범위는 그대로 두고 월별 통계도 추가해 주세요.",
+      "하나만 더요, 프로젝트마다 작업 이력이 있으면 좋겠습니다.",
+      "댓글은 이번에 빼주세요."
+    ],
+    "skip": [
+      "어제 설명 잘 들었습니다.",
+      "프로젝트는 그대로 진행합니다.",
+      "팀에서도 반응이 좋네요.",
+      "고객 포털에 프로젝트 목록과 댓글을 구현합니다.",
+      "보내주신 디자인이 아주 마음에 들어요.",
+      "내부에서 검토 중입니다.",
+      "마감은 2026년 12월 19일 01:00 KST입니다.",
+      "인수인계서는 OPS-14 v2를 써주세요."
+    ]
+  }
+]

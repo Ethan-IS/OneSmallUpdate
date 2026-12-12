@@ -3,7 +3,7 @@ import { en } from "chrono-node";
 import type { Locale } from "./base";
 
 export type Deadline = {
-  source: "original" | "update";
+  source: "original" | "update" | "reply";
   quote: string;
   raw: string;
   time: number | null;
@@ -44,7 +44,17 @@ const datePattern = new RegExp(
   "giu",
 );
 const due =
-  /\b(?:deadline|due|submit|submission|handover|upload|by|deliver\w*|cutoff|cut.off|no later than|before|closes?|extension|moved? to|changed? to|rescheduled? (?:for|to)|new delivery time|end date)\b|마감|기한|납기|제출|까지|납품|종료|접수|연장|일정/i;
+  /\b(?:deadline|due|submit|submission|handover|upload|by|deliver\w*|cutoff|cut.off|no later than|before|closes?|extension|moved? (?:it )?to|changed? (?:it )?to|rescheduled? (?:for|to)|new delivery time|end date)\b|마감|기한|납기|제출|까지|납품|종료|접수|연장|일정/i;
+
+// An incomplete revision must not silently reactivate an older, precise date.
+const partialTime =
+  /\b(?:today|tomorrow|tonight|next (?:week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|noon|midnight|eod|tbd|earlier|later|brought forward|pushed back|a day|in \d+ (?:days?|hours?))\b|\b\d{1,2}(?::\d{2}|\s*[ap]\.?m\.?\b)|오늘|내일|모레|하루|다음\s*주|[월화수목금토일]요일|미정|당겨|앞당|미뤄|연기|\d{1,2}\s*(?:월|일|시|분)/i;
+const movedTime =
+  /\b(?:deadline|due date|delivery date|cutoff)\b.*\b(?:moved|changed|extended|rescheduled|postponed)\b|(?:마감|납기|기한|일정).*(?:변경|연장|조정)/i;
+const unresolvedTime =
+  /\b(?:deadline|due date|delivery date|cutoff)\b.*\b(?:tbc|tba|pending|undecided|unconfirmed|to be (?:confirmed|decided|determined|announced)|not (?:set|confirmed))\b|(?:마감|납기|기한|일정|납품일).*(?:추후|미확정|확정\s*전|확정되지|아직\s*안|다시\s*(?:알려|공지|정하)|별도\s*(?:안내|공지))|(?:추후|다시)\s*(?:확정할|정할)\s*(?:마감|납기|기한|일정)/i;
+const steadyTime =
+  /\b(?:unchanged|no changes?|has not changed|hasn't changed)\b|그대로|변경\s*없/i;
 
 function offsetMinutes(label: string) {
   if (/한국/.test(label)) return 540;
@@ -58,11 +68,15 @@ function offsetMinutes(label: string) {
 
 function toTime(match: RegExpMatchArray, quote: string): number | null {
   const [raw, period, hour, minutes, seconds, meridian, tz] = match;
+  // Only a zone attached to this date (including a leading "한국 시간") counts.
+  const prefix = quote.slice(0, match.index);
   const zone =
     tz ||
-    quote.match(
-      /\b(?:KST|JST|CET|CEST|UTC|GMT|EST|EDT|PST|PDT)\b|한국\s*시간/i,
-    )?.[0];
+    prefix
+      .match(
+        /(?:\b(?:KST|JST|CET|CEST|UTC|GMT|EST|EDT|PST|PDT|BST|SGT)|한국\s*시간)\s*[:(]?\s*$/i,
+      )?.[0]
+      .replace(/[\s:(]+$/, "");
   if (hour === undefined || !zone) return null;
   const offset = offsetMinutes(zone);
   if (offset === undefined) return null;
@@ -106,11 +120,12 @@ export function findTiming(original: string, update: string): Timing {
         continue;
       for (const m of matches)
         dates.push({ source, quote, raw: m[0], time: toTime(m, quote) });
+      const remainder = quote.replace(datePattern, " ");
       if (
-        !matches.length &&
-        /(?:deadline|due(?: date)?|마감|납기|기한|일정).*(?:earlier|later|tomorrow|next|tbd|내일|하루|다음|미정|변경|당겨|연장|[0-9]{1,2}[:월])/i.test(
-          quote,
-        )
+        !steadyTime.test(remainder) &&
+        (partialTime.test(remainder) ||
+          unresolvedTime.test(remainder) ||
+          (!matches.length && movedTime.test(quote)))
       ) {
         dates.push({ source, quote, raw: quote, time: null });
       }
@@ -185,9 +200,13 @@ export function calendar(timing: Timing, locale: Locale) {
         ? en
           ? "Brief"
           : "의뢰서"
-        : en
-          ? "Update"
-          : "추가 요청") +
+        : d.source === "reply"
+          ? en
+            ? "Client reply"
+            : "고객 답변"
+          : en
+            ? "Update"
+            : "추가 요청") +
       " — " +
       d.raw,
   );

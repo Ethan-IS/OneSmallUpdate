@@ -1,0 +1,50 @@
+[
+  {
+    "language": "en",
+    "brief": "Design a booking site with a room list, reservation form and confirmation page.",
+    "flag": [
+      "Could we get a version for tablets as well?",
+      "The front desk would find it useful to print guest badges.",
+      "Can guests move their reservation to another day themselves?",
+      "Please add a waitlist.",
+      "A nightly summary for reception would be handy.",
+      "The staff wants a way to mark rooms unavailable.",
+      "Let's drop the confirmation page.",
+      "Could the room photos open full screen?"
+    ],
+    "skip": [
+      "The room list and reservation form look nice.",
+      "Thanks, the team liked your work.",
+      "That is exactly what we agreed on.",
+      "Due Jan 8, 2027 at 3pm GMT.",
+      "Send form RCV-31 v2.",
+      "Please keep the room list unchanged.",
+      "We signed off on the mockups.",
+      "Everyone is looking forward to the launch."
+    ]
+  },
+  {
+    "language": "ko",
+    "brief": "예약 사이트에 객실 목록과 예약 신청서, 예약 완료 페이지를 만듭니다.",
+    "flag": [
+      "태블릿용 버전도 하나 더 있으면 좋겠네요.",
+      "프런트에서 투숙객 명찰도 출력되나요?",
+      "손님이 예약일을 직접 옮길 수 있을까요?",
+      "대기자 명단 기능을 추가해 주세요.",
+      "매일 밤 접수 현황을 받아볼 수 있나요?",
+      "직원이 빈 객실을 예약 불가로 표시할 수 있어야 해요.",
+      "예약 완료 페이지는 이번 범위에서 제외해 주세요.",
+      "객실 사진을 누르면 크게 보이게 해주세요."
+    ],
+    "skip": [
+      "객실 목록이랑 예약 신청서가 깔끔하네요.",
+      "팀에서 다들 좋아하셨어요. 감사합니다.",
+      "그때 합의한 내용이 맞습니다.",
+      "마감은 2027년 1월 9일 00:00 KST입니다.",
+      "RCV-31 v2 양식을 보내 주세요.",
+      "객실 목록은 그대로 두세요.",
+      "디자인 승인받았습니다.",
+      "출시가 정말 기대됩니다."
+    ]
+  }
+]

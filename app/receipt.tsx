@@ -11,6 +11,7 @@ import type { Locale } from "../lib/base";
 import { kst, timeGap } from "../lib/deadline";
 import { checkCount, type Phase, type Review } from "../lib/review";
 import type { Panel } from "./dialog";
+import { money, duration, type Deal, type Proposal } from "../lib/estimate";
 
 export function phaseName(phase: Phase, en: boolean) {
   return {
@@ -26,8 +27,19 @@ type Props = {
   review: Review | null;
   phase: Phase | null;
   open: (panel: Panel) => void;
+  deal: Deal;
+  estimate: Proposal | null;
+  quick: () => void;
 };
-export function Receipt({ locale, review, phase, open }: Props) {
+export function Receipt({
+  locale,
+  review,
+  phase,
+  open,
+  deal,
+  estimate,
+  quick,
+}: Props) {
   const en = locale === "en";
   const count = review ? checkCount(review) : 0;
   const { timing, scope, files } = review || {};
@@ -64,6 +76,20 @@ export function Receipt({ locale, review, phase, open }: Props) {
         ? scope.length + " requests to review"
         : "변경 요청 " + scope.length + "건"
       : scope[0].title;
+  const confirmed =
+    estimate?.rows.filter((r) => r.decision === "keep").length ?? 0;
+  const paused =
+    estimate?.rows.filter((r) => r.decision === "defer").length ?? 0;
+  const pending = (estimate?.rows.length ?? 0) - confirmed - paused;
+  const detailed =
+    estimate?.ready && estimate.total !== null && estimate.hours !== null;
+  const label = detailed
+    ? en
+      ? "Edit estimate"
+      : "견적 수정"
+    : en
+      ? "Add estimate"
+      : "견적 추가";
   const engine = review?.engine;
   const aiName =
     engine === "gemini"
@@ -104,7 +130,21 @@ export function Receipt({ locale, review, phase, open }: Props) {
               <Box />
               <div>
                 <h3>{en ? "Scope" : "작업 범위"}</h3>
-                <p>{scopeText}</p>
+                <p>
+                  {deal.reply
+                    ? en
+                      ? confirmed +
+                        " proceed · " +
+                        paused +
+                        " on hold" +
+                        (pending ? " · " + pending + " open" : "")
+                      : "진행 " +
+                        confirmed +
+                        " · 보류 " +
+                        paused +
+                        (pending ? " · 확인 " + pending : "")
+                    : scopeText}
+                </p>
                 <button onClick={() => open("scope")}>
                   {en ? "View reply" : "회신 확인"}
                   <ArrowUpRight />
@@ -159,6 +199,57 @@ export function Receipt({ locale, review, phase, open }: Props) {
                 </button>
               </div>
             </section>
+            <section className="receipt-cost">
+              {detailed && (
+                <div className="amount-row">
+                  <div>
+                    <span>
+                      {deal.pricing?.sample
+                        ? en
+                          ? "Sample estimate"
+                          : "예시 견적"
+                        : en
+                          ? "Estimate"
+                          : "추가 견적"}{" "}
+                      · {duration(estimate.hours!, locale)}
+                    </span>
+                    <strong>{money(estimate.total!, estimate.currency)}</strong>
+                  </div>
+                  <b className="rubber" key={estimate.total}>
+                    {deal.reply
+                      ? en
+                        ? "REVISED"
+                        : "견적 수정"
+                      : en
+                        ? "NOT SO SMALL"
+                        : "살짝…이요?"}
+                  </b>
+                </div>
+              )}
+              {!detailed && deal.pricing && (
+                <small>
+                  {estimate?.included.length
+                    ? en
+                      ? "Check hours and rate"
+                      : "단가와 시간 확인 필요"
+                    : en
+                      ? "No extras selected"
+                      : "견적에 포함된 요청 없음"}
+                </small>
+              )}
+              <div className="cost-actions">
+                {estimate?.rows.some((r) => r.eligible) && (
+                  <button onClick={() => open("estimate")}>
+                    {label}
+                    <ArrowUpRight />
+                  </button>
+                )}
+                <button onClick={() => open("follow")}>
+                  {en ? "Client reply" : "고객 답변"}
+                  <ArrowUpRight />
+                </button>
+              </div>
+            </section>
           </div>
         ) : (
           <div className="standby" role="status">
@@ -179,6 +270,13 @@ export function Receipt({ locale, review, phase, open }: Props) {
                   ? "Review your inputs to get a reply, a deadline reminder and a file check."
                   : "검토를 실행하면 회신, 마감 일정, 파일 검증 결과가 표시됩니다."}
             </p>
+            {phase && ["mini", "multi", "gemini"].includes(phase) && (
+              <button className="quick" onClick={quick}>
+                {en
+                  ? "Continue with rules only"
+                  : "모델을 기다리지 않고 규칙으로 검토"}
+              </button>
+            )}
           </div>
         )}
         <div className="receipt-foot">
@@ -187,9 +285,14 @@ export function Receipt({ locale, review, phase, open }: Props) {
         </div>
       </article>
       {review && !phase && (
-        <p className="engine">
-          {en ? "On device" : "기기 내 분석"} · {aiName}
-        </p>
+        <div className="engine-line">
+          <span className="engine">
+            {en ? "On device" : "기기 내 분석"} · {aiName}
+          </span>
+          <button type="button" onClick={() => open("record")}>
+            {en ? "Review evidence" : "판단 근거"} <ArrowUpRight />
+          </button>
+        </div>
       )}
     </section>
   );

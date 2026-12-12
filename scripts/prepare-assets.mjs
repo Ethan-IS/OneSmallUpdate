@@ -19,6 +19,24 @@ await cp(library("pdfjs-dist/cmaps"), join(runtime, "cmaps"), {
   recursive: true,
 });
 
+// The OCR worker, WASM and language data are fetched from our origin only on demand.
+const ocr = join(runtime, "ocr");
+await mkdir(ocr, { recursive: true });
+await cp(
+  library("tesseract.js/dist/worker.min.js"),
+  join(ocr, "worker.min.js"),
+);
+for (const lang of ["eng", "kor"]) {
+  const filename = lang + ".traineddata.gz";
+  await cp(
+    library("@tesseract.js-data/" + lang + "/4.0.0_best_int/" + filename),
+    join(ocr, filename),
+  );
+}
+for (const mode of ["", "-simd", "-relaxedsimd"]) {
+  const filename = "tesseract-core" + mode + "-lstm.wasm.js";
+  await cp(library("tesseract.js-core/" + filename), join(ocr, filename));
+}
 const models = [
   {
     folder: "en",
@@ -102,6 +120,19 @@ const extraLicenses = {
 };
 const { readdir } = await import("node:fs/promises");
 for (const pkg of Object.keys(deps)) {
+  if (pkg.startsWith("@tesseract.js-data/")) {
+    notices.push(
+      pkg +
+        " " +
+        deps[pkg] +
+        " · MIT · Balearica, jeromewu · https://github.com/naptha/tessdata\n" +
+        (await readFile(join(root, "LICENSE"), "utf8"))
+          .split("\n")
+          .slice(4)
+          .join("\n"),
+    );
+    continue;
+  }
   const license = (await readdir(library(pkg))).find((name) =>
     /^LICENSE(\..*)?$/i.test(name),
   );
@@ -112,4 +143,12 @@ for (const pkg of Object.keys(deps)) {
     pkg + " " + deps[pkg] + "\n" + (await readFile(licensePath, "utf8")),
   );
 }
+notices.push(
+  "Tesseract.js core and Tesseract language data\n" +
+    (await readFile(library("tesseract.js-core/LICENSE"), "utf8")),
+  await readFile(
+    library("tesseract.js/dist/worker.min.js.LICENSE.txt"),
+    "utf8",
+  ),
+);
 await writeFile(join(runtime, "notices.txt"), notices.join("\n\n---\n\n"));
