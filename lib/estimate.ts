@@ -7,8 +7,10 @@ export type Resolution = {
   decision: Decision;
   evidence: string;
   semantic?: boolean;
+  carried?: boolean;
 };
 export type FollowUp = {
+  previous?: FollowUp;
   text: string;
   decisions: Map<string, Resolution>;
   useDeadline: boolean;

@@ -5,11 +5,15 @@ import { readFile } from "node:fs/promises";
 const cases = JSON.parse(
   await readFile(
     new URL(
-      process.argv.includes("--transfer")
-        ? "./scope-transfer.json"
-        : process.argv.includes("--check")
-          ? "./scope-check.json"
-          : "./scope-cases.json",
+      process.argv.includes("--studio")
+        ? "./scope-studio.json"
+        : process.argv.includes("--reminders")
+          ? "./scope-reminders.json"
+          : process.argv.includes("--transfer")
+            ? "./scope-transfer.json"
+            : process.argv.includes("--check")
+              ? "./scope-check.json"
+              : "./scope-cases.json",
       import.meta.url,
     ),
     "utf8",

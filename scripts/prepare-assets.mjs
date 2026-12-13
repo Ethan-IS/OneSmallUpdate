@@ -7,6 +7,12 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const runtime = join(root, "public/runtime");
 await mkdir(runtime, { recursive: true });
 const library = (name) => join(root, "node_modules", name);
+await cp(
+  library(
+    "@expo-google-fonts/noto-sans-kr/400Regular/NotoSansKR_400Regular.ttf",
+  ),
+  join(runtime, "estimate-kr.ttf"),
+);
 for (const ext of ["wasm", "mjs"]) {
   const name = "ort-wasm-simd-threaded." + ext;
   await cp(library("onnxruntime-web/dist/" + name), join(runtime, name));
@@ -99,6 +105,11 @@ for (const model of models) {
 }
 
 const notices = [
+  "Noto Sans KR\n" +
+    (await readFile(
+      library("@expo-google-fonts/noto-sans-kr/LICENSE_FONT"),
+      "utf8",
+    )).replace(/[ \t]+$/gm, ""),
   "One Small Update\n" + (await readFile(join(root, "LICENSE"), "utf8")),
   "Sentence Transformers • all-MiniLM-L6-v2 and paraphrase-multilingual-MiniLM-L12-v2\n" +
     "Apache-2.0. Public ONNX conversions by Xenova. The multilingual binary is split for static hosting.\n" +
@@ -115,6 +126,7 @@ const deps = JSON.parse(
   await readFile(join(root, "package.json"), "utf8"),
 ).dependencies;
 const extraLicenses = {
+  "@pdf-lib/fontkit": "scripts/licenses/fontkit.txt",
   next: "scripts/licenses/next.txt",
   "onnxruntime-web": "scripts/licenses/onnxruntime.txt",
 };

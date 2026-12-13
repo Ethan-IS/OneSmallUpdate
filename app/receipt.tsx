@@ -9,7 +9,13 @@ import {
 } from "lucide-react";
 import type { Locale } from "../lib/base";
 import { kst, timeGap } from "../lib/deadline";
-import { checkCount, type Phase, type Review } from "../lib/review";
+import {
+  checkCount,
+  type ReplyEdits,
+  type Phase,
+  type Review,
+} from "../lib/review";
+import { comparison } from "../lib/record";
 import type { Panel } from "./dialog";
 import { money, duration, type Deal, type Proposal } from "../lib/estimate";
 
@@ -28,6 +34,7 @@ type Props = {
   phase: Phase | null;
   open: (panel: Panel) => void;
   deal: Deal;
+  edits: ReplyEdits;
   estimate: Proposal | null;
   quick: () => void;
 };
@@ -38,6 +45,7 @@ export function Receipt({
   open,
   deal,
   estimate,
+  edits,
   quick,
 }: Props) {
   const en = locale === "en";
@@ -90,6 +98,8 @@ export function Receipt({
     : en
       ? "Add estimate"
       : "견적 추가";
+  const changes =
+    review && deal.reply ? comparison(review, review, edits, deal) : null;
   const engine = review?.engine;
   const aiName =
     engine === "gemini"
@@ -213,7 +223,23 @@ export function Receipt({
                           : "추가 견적"}{" "}
                       · {duration(estimate.hours!, locale)}
                     </span>
-                    <strong>{money(estimate.total!, estimate.currency)}</strong>
+                    <div className="revised-price" aria-live="polite">
+                      {changes?.proposed.ready &&
+                        changes.proposed.total !== estimate.total && (
+                          <s>
+                            {money(changes.proposed.total!, estimate.currency)}
+                          </s>
+                        )}
+                      <strong>
+                        {money(estimate.total!, estimate.currency)}
+                      </strong>
+                    </div>
+                    {changes?.hoursOnHold && (
+                      <small>
+                        {duration(changes.hoursOnHold, locale)}
+                        {en ? " on hold" : " 보류"}
+                      </small>
+                    )}
                   </div>
                   <b className="rubber" key={estimate.total}>
                     {deal.reply
@@ -253,6 +279,20 @@ export function Receipt({
           </div>
         ) : (
           <div className="standby" role="status">
+            {phase && detailed && deal.pricing?.sample && (
+              <div className="early-price">
+                {en
+                  ? "Sample estimate · Rules preview"
+                  : "예시 견적 · 규칙 기반 미리보기"}
+                <b>
+                  {duration(estimate.hours!, locale)} ·{" "}
+                  {money(estimate.total!, estimate.currency)}
+                </b>
+                {en
+                  ? "Checking for other requests…"
+                  : "다른 요청도 확인하고 있어요."}
+              </div>
+            )}
             {phase ? <LoaderCircle className="spin" /> : <Box />}
             <strong>
               {phase

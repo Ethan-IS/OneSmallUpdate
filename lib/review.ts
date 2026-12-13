@@ -1,3 +1,4 @@
+import { reminderKind } from "./reminders";
 import intentHeads from "./intent-heads.json";
 import { estimateText, proposal, type Deal } from "./estimate";
 import { z } from "zod";
@@ -67,6 +68,8 @@ function chunks(text: string) {
 }
 function isWork(line: string) {
   if (polite.test(line) || repeated.test(line)) return false;
+  const reminder = reminderKind(line);
+  if (reminder) return reminder === "feature";
   if (
     administrative.test(line) &&
     !directAction.test(line) &&
@@ -266,12 +269,17 @@ function selectChanges(
     });
     if (match && match.original >= -1 && match.original < original.length)
       best = match.original;
-    const tentativeLine = tentative.test(quote) || capability.test(quote);
+    const alertFeature = reminderKind(quote) === "feature";
+    const tentativeLine =
+      alertFeature || tentative.test(quote) || capability.test(quote);
     const explicit =
       withdrawn.test(quote) ||
       (requested.test(quote) && (!tentativeLine || directAction.test(quote)));
     const possible =
-      tentative.test(quote) || requested.test(quote) || feature.test(quote);
+      alertFeature ||
+      tentative.test(quote) ||
+      requested.test(quote) ||
+      feature.test(quote);
     const semantic =
       !explicit &&
       !possible &&

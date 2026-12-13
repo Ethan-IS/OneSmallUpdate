@@ -593,6 +593,18 @@ form > .primary {
   color: var(--muted);
   letter-spacing: -0.01em;
 }
+.standby .early-price {
+  width: 100%;
+  font-size: 15px;
+  border-bottom: 1px dashed var(--line);
+  padding-bottom: 18px;
+}
+.early-price b {
+  display: block;
+  font: 700 32px/1.35 var(--title);
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
 .standby svg {
   width: 2.1em;
   height: auto;
@@ -1332,7 +1344,116 @@ summary:focus-visible,
   margin-bottom: 0;
 }
 .modal-content #follow {
-  min-height: 118px;
+  min-height: 88px;
+  margin-bottom: 8px;
+}
+.revised-price,
+.history,
+.history button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.revised-price s {
+  color: var(--muted);
+  font: 500 17px/1.25 var(--mono);
+}
+.history {
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #dedfe6;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.history summary,
+.history button {
+  cursor: pointer;
+  color: var(--blue);
+  font-weight: 700;
+  min-height: 32px;
+  line-height: 32px;
+}
+.history button svg {
+  width: 16px;
+}
+.history p {
+  white-space: pre-line;
+}
+.decision-row {
+  padding: 9px 0;
+}
+.decision-row .prior {
+  font-weight: 700;
+  color: #0e6654;
+}
+.decision-row select:has(option[value="keep"]:checked) {
+  color: #085540;
+  border-color: #82af9e;
+  background: #ecf9f2;
+}
+.modal:has(#follow) {
+  scroll-padding: 80px 0 147px;
+}
+.modal:has(#follow) .modal-content {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.modal-content #follow + .muted {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.follow-footer {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding: 12px 0 8px;
+  background: #fffefb;
+  border-top: 1px solid #b6bed7;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.follow-footer .sum {
+  flex: 1 1 308px;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+}
+.follow-footer .sum small {
+  margin: 0;
+}
+.follow-footer > .primary {
+  flex: 1 1 210px;
+  width: auto;
+  font-size: 19px;
+  min-height: 64px;
+}
+.follow-footer > small {
+  margin: 3px 0 0;
+}
+@media (max-width: 610px) {
+  .modal:has(#follow) {
+    scroll-padding-bottom: 210px;
+  }
+  .follow-footer > .primary {
+    min-height: 47px;
+  }
+  .follow-footer .sum {
+    padding: 7px 10px;
+  }
+  .follow-footer > small {
+    font-size: 13px;
+  }
+  .follow-footer .sum-amount strong {
+    font-size: 25px;
+  }
+}
+@media (max-height: 490px) {
+  .follow-footer {
+    position: static;
+  }
 }
 .apply-evidence {
   border-top: 1px dashed #a0a6b3;
@@ -1622,5 +1743,43 @@ summary:focus-visible,
   }
   main {
     padding-bottom: 6px;
+  }
+}
+
+@media (max-width: 560px) {
+  .modal-content #follow {
+    min-height: 115px;
+  }
+  .decision-row {
+    gap: 7px;
+  }
+  .decision-row select {
+    min-height: 38px;
+  }
+}
+@media (max-height: 650px) and (max-width: 600px) {
+  .modal:has(#follow) {
+    max-height: 96dvh;
+  }
+  .modal:has(#follow) .modal-top {
+    padding: 9px 16px;
+  }
+  .modal:has(#follow) .modal-top h2 {
+    font-size: 20px;
+  }
+  .follow-footer .sum > div:first-child {
+    display: none;
+  }
+  .follow-footer .sum-amount {
+    margin: 0 auto;
+  }
+  .follow-footer .sum {
+    padding: 4px;
+  }
+  .follow-footer .primary {
+    min-height: 40px;
+  }
+  .follow-footer > small {
+    font-size: 12px;
   }
 }

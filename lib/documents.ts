@@ -86,6 +86,8 @@ const formID =
   /(?<![A-Za-z0-9-])(?!(?:UTC|GMT)-)([A-Z]{1,12}[-_]\d{1,6}[A-Z]?)(?![A-Za-z0-9-])(?:[ \t]*(?:rev(?:ision)?\.?|ver(?:sion)?\.?|v|개정)\s*[:.#-]?\s*(\d+(?:\.\d+)*)(?![A-Za-z0-9_-]|\.\d))?/gi;
 export const mentionsForm = (text: string) => new RegExp(formID).test(text);
 
+export const withoutFormIDs = (text: string) => text.replace(formID, " ");
+
 function readCode(
   match: RegExpMatchArray,
   evidence: string,
@@ -206,38 +208,50 @@ export function inspectFiles(
   original: string,
   update: string,
   files: Attachment[],
-  reply = "",
+  reply: string | readonly string[] = "",
 ): FileCheck {
   const required = new Map<string, Requirement>();
   const conflicting = new Set<string>();
-  for (const ref of [
-    ...references(original, "original"),
-    ...references(update, "update"),
-    ...references(reply, "reply"),
+  // Compare versions within each message. A later explicit version can
+  // resolve an earlier conflict without relaxing unrelated requirements.
+  const replies = typeof reply === "string" ? [reply] : reply;
+  for (const group of [
+    references(original, "original"),
+    references(update, "update"),
+    ...replies.map((message) => references(message, "reply")),
   ]) {
-    const prior = required.get(ref.code);
-    if (
-      (ref.source === "reply" &&
-        /\?|？|\b(?:maybe|if|unless|might|possibly)\b|혹시|미정|검토/i.test(
+    const seen = new Set<string>();
+    for (const ref of group) {
+      const sameMessage = seen.has(ref.code);
+      const prior = required.get(ref.code);
+      if (
+        (ref.source === "reply" &&
+          /\?|？|\b(?:maybe|if|unless|might|possibly)\b|혹시|미정|검토/i.test(
+            ref.evidence,
+          )) ||
+        /\b(?:no longer required|omit|disregard|(?:do not|don’t|don't|never) (?:use|submit|include)|not required)\b|제출\s*불필요|제외해|(?:사용|제출)하지\s*마/i.test(
           ref.evidence,
-        )) ||
-      /\b(?:no longer required|omit|disregard|(?:do not|don’t|don't|never) (?:use|submit|include)|not required)\b|제출\s*불필요|제외해|(?:사용|제출)하지\s*마/i.test(
-        ref.evidence,
-      )
-    ) {
-      conflicting.add(ref.code);
-      continue;
+        )
+      ) {
+        conflicting.add(ref.code);
+        seen.add(ref.code);
+        continue;
+      }
+      if (ref.version) {
+        if (!sameMessage) conflicting.delete(ref.code);
+        seen.add(ref.code);
+      }
+      if (
+        prior &&
+        sameMessage &&
+        prior.version &&
+        ref.version &&
+        prior.version !== ref.version
+      ) {
+        conflicting.add(ref.code);
+      }
+      if (!prior || ref.version) required.set(ref.code, ref);
     }
-    if (
-      prior &&
-      prior.source === ref.source &&
-      prior.version &&
-      ref.version &&
-      prior.version !== ref.version
-    ) {
-      conflicting.add(ref.code);
-    }
-    if (!prior || ref.version) required.set(ref.code, ref);
   }
   const requirements = [...required.values()];
   const candidates = new Map<string, InspectedFile[]>();

@@ -13,7 +13,12 @@ import {
   quoteExample,
   samplePricing,
 } from "../lib/estimate";
-import { applyReply, suggestReply } from "../lib/followup";
+import {
+  applyReply,
+  suggestReply,
+  mergeReply,
+  replyHistory,
+} from "../lib/followup";
 import { reviewProject, responseDraft } from "../lib/review";
 
 async function scenario(locale: Locale = "en", update?: string) {
@@ -344,5 +349,116 @@ test("an explicitly unresolved deadline supersedes a previously usable reminder"
       report.timing.earliest,
       message,
     );
+  }
+});
+
+test("separate deadline and document messages retain reviewed price and undo one at a time", async () => {
+  const { report, project, sample, pricing } = await scenario();
+  const first = suggestReply(report.scope, sample.reply);
+  const next = (prior: typeof first, text: string) =>
+    mergeReply(prior, suggestReply(report.scope, text));
+  const second = next(first, "The new deadline is Jan 15, 2027 at 16:00 UTC.");
+  const third = next(second, "Use OPS-14 v3.");
+  const fourth = next(third, "Please use OPS-14 v4.");
+  for (const reply of [second, third, fourth]) {
+    const review = applyReply(report, project, reply);
+    assert.match(calendar(review.timing, "en"), /DTSTART:20270115T160000Z/);
+    assert.equal(proposal(review, { pricing, reply }).total, 20000);
+    assert.equal(reply.decisions.get(sample.asks[0])?.carried, true);
+    assert.equal(
+      reply.decisions.get(sample.asks[0])?.evidence,
+      "Go ahead with the CSV export.",
+    );
+  }
+  const current = applyReply(report, project, fourth).files;
+  assert.ok(current.missing.includes("OPS-14 v4"));
+  assert.deepEqual(current.ambiguous, []);
+  assert.ok(
+    applyReply(report, project, fourth.previous).files.missing.includes(
+      "OPS-14 v3",
+    ),
+  );
+  assert.ok(
+    applyReply(report, project, {
+      ...fourth,
+      useForms: false,
+    }).files.missing.includes("OPS-14 v3"),
+  );
+  assert.equal(next(fourth, fourth.text), fourth);
+  assert.deepEqual(replyHistory(fourth), [first, second, third, fourth]);
+  assert.deepEqual(
+    applyReply(report, project, { ...second, useDeadline: false }).timing,
+    applyReply(report, project, first).timing,
+  );
+});
+
+test("ambiguous and mixed revisions cannot carry a previously approved charge", async () => {
+  for (const language of ["en", "ko"] as const) {
+    const { report, sample, pricing } = await scenario(language);
+    const prior = suggestReply(report.scope, sample.reply);
+    const messages =
+      language === "en"
+        ? [
+            "Hold everything.",
+            "If approved, go ahead with CSV.",
+            "Do not proceed with CSV, deadline Jan 6, 2027 at 10:00 UTC.",
+            "Use OPS-14 v3 and stop the export.",
+            "Use OPS-14 v3?",
+            "Can we revisit the price?",
+            "Deadline is tomorrow. Hold CSV.",
+          ]
+        : [
+            "CSV 보류. 마감은 2027년 1월 6일 15:00 KST입니다.",
+            "마감은 2027년 1월 6일 15:00 KST이고 CSV는 취소합니다.",
+            "승인 대기 중입니다.",
+            "일단 전부 보류해 주세요.",
+          ];
+    for (const text of messages) {
+      const reply = mergeReply(prior, suggestReply(report.scope, text));
+      assert.equal(proposal(report, { pricing, reply }).total, null, text);
+    }
+    if (language === "ko") {
+      const reply = mergeReply(
+        prior,
+        suggestReply(report.scope, "마감은 2027년 1월 6일 15:00 KST입니다."),
+      );
+      assert.equal(proposal(report, { pricing, reply }).total, 200000);
+    }
+  }
+});
+
+test("a later explicit form resolves that code only, never a conflicting pair in the same message", () => {
+  const updates = [
+    "Use OPS-14 v3 or OPS-14 v4. Use QA-07 v2 or QA-07 v1.",
+    "Use OPS-14 v5.",
+  ];
+  const check = inspectFiles("", "", [], updates);
+  assert.deepEqual(check.ambiguous, ["QA-07"]);
+  assert.ok(check.missing.includes("OPS-14 v5"));
+  const withHeader = inspectFiles(
+    "Use OPS-14 v1.",
+    "",
+    [],
+    ["For OPS-14, use OPS-14 v2."],
+  );
+  assert.deepEqual(withHeader.ambiguous, []);
+  assert.ok(withHeader.missing.includes("OPS-14 v2"));
+});
+
+test("notification trigger is not a second project deadline or a billable guarantee", async () => {
+  for (const line of [
+    "It would be brilliant if the system sent a reminder the night before.",
+    "Our software should remind users a day before the meeting.",
+    "마감 하루 전에 담당자에게 알림이 가면 좋겠어요.",
+  ]) {
+    const { report } = await scenario(
+      "en",
+      line + " Deadline Dec 15, 2026 at 16:00 UTC.",
+    );
+    assert.equal(report.scope.length, 1, line);
+    assert.equal(report.scope[0].kind, "verify");
+    assert.equal(report.timing.uncertain, false);
+    assert.match(calendar(report.timing, "en"), /DTSTART:20261215T160000Z/);
+    assert.equal(proposal(report, {}).included.length, 0);
   }
 });

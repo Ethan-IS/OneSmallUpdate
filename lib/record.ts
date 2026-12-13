@@ -1,3 +1,4 @@
+import { replyHistory } from "./followup";
 import type { Deal } from "./estimate";
 import { proposal } from "./estimate";
 import type { Review, ReplyEdits } from "./review";
@@ -67,6 +68,8 @@ export async function decisionRecord(
     classification: row.item.kind,
     decision: row.decision,
     clientEvidence: deal.reply?.decisions.get(row.item.quote)?.evidence || null,
+    carriedFromEarlierReply: !!deal.reply?.decisions.get(row.item.quote)
+      ?.carried,
     semanticMatch: deal.reply?.decisions.get(row.item.quote)?.semantic ?? false,
     priced: current.ready && row.active,
     hours: row.hours === null ? null : row.hours / 100,
@@ -96,6 +99,17 @@ export async function decisionRecord(
     modelOnly: added.map((i) => i.quote),
     rulesOnlyDifferences: omitted.map((i) => i.quote),
     selected: rows,
+    revisions: replyHistory(deal.reply).map((reply, index) => ({
+      revision: index + 1,
+      updatesDeadline: reply.useDeadline,
+      updatesForms: reply.useForms,
+      decisions: [...reply.decisions].map(([request, resolution]) => ({
+        request,
+        decision: resolution.decision,
+        carried: !!resolution.carried,
+        evidence: resolution.evidence || null,
+      })),
+    })),
     manualReplyEdited: edits.text !== undefined,
     estimate: {
       currency: deal.pricing ? current.currency : null,

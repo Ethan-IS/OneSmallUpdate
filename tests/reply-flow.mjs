@@ -107,6 +107,9 @@ try {
   await page.getByText("Missing OPS-14 v3", { exact: true }).waitFor();
   await button("Client reply").click();
   await button("Undo reply review").click();
+  await page.getByText("$200", { exact: true }).waitFor();
+  await button("Client reply").click();
+  await button("Undo reply review").click();
   await page.getByText("$900", { exact: true }).waitFor();
 
   await button("KO").click();
@@ -139,15 +142,37 @@ try {
   publicDemo.searchParams.set("demo", "quote");
   await page.goto(publicDemo.href);
   await page.getByText("$900", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await button("Try the client’s reply").click();
+  const apply = button("Apply decisions");
+  const rect = await apply.boundingBox();
+  assert.ok(rect.y + rect.height < 768);
+  await apply.click();
+  const download = page.waitForEvent("download");
+  await button("Download revised PDF").click();
+  const pdf = await download;
+  assert.equal(pdf.suggestedFilename(), "sample-estimate.pdf");
+  assert.equal(
+    (await readFile(await pdf.path())).subarray(0, 5).toString(),
+    "%PDF-",
+  );
   await button("Client reply").click();
-  await button("Try sample reply").click();
-  await button("Apply decisions").click();
+  await page
+    .getByLabel("Client’s latest message")
+    .fill("The new deadline is Jan 15, 2027 at 16:00 UTC.");
+  await button("Review reply").click();
+  await apply.waitFor();
+  assert.equal(await page.locator(".prior").count(), 3);
+  assert.equal(await page.locator(".sum-amount strong").innerText(), "$200");
+  await apply.click();
   await button("Review evidence").click();
   await page.getByText("14h of work placed on hold.").waitFor();
   const saved = page.waitForEvent("download");
   await button("Save review record").click();
   const record = JSON.parse(await readFile(await (await saved).path(), "utf8"));
   assert.equal(record.estimate.currentMinor, 20000);
+  assert.equal(record.revisions.length, 2);
+  assert.equal(record.deadline.current.reminderUTC, "2027-01-15T16:00:00.000Z");
   assert.equal(record.documents.files.filter((f) => f.sha256).length, 2);
   await close();
   await button("Try an indirect request").click();
@@ -167,7 +192,10 @@ try {
     await paused;
     await route.abort();
   });
-  await slow.goto(process.env.TEST_URL ?? "http://127.0.0.1:4308/");
+  await slow.goto(publicDemo.href);
+  await slow
+    .getByText("18h · $900", { exact: true })
+    .waitFor({ timeout: 5000 });
   await slow.getByRole("button", { name: "Continue with rules only" }).click();
   await slow.getByText("On device · Rules only").waitFor({ timeout: 3000 });
   release();

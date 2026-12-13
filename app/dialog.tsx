@@ -13,6 +13,7 @@ export type Panel =
   | "files"
   | "estimate"
   | "follow"
+  | "sampleFollow"
   | "ocr"
   | "record";
 export function saveBlob(blob: Blob, name: string) {

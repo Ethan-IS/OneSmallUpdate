@@ -4,7 +4,7 @@ A freelancer gets three "tiny" changes on delivery day. At the sample rate they 
 
 **[Try the $900 case](https://innosquadcorp.github.io/OneSmallUpdate/?demo=quote)** · [Try an indirect request](https://innosquadcorp.github.io/OneSmallUpdate/?demo=indirect) · [한국어 데모](https://innosquadcorp.github.io/OneSmallUpdate/?demo=quote&lang=ko)
 
-In the first demo, select **Client reply → Try sample reply → Apply decisions**. The receipt changes to $200, with 14 hours on hold. **Review evidence** compares the model with rules on that same input and lets you save the decision record. All prices, rates and project messages are fictional. A freelancer entering their own project supplies the hours and rate.
+In the first demo, select **Try the client’s reply → Apply decisions → Download revised PDF**. The receipt changes to $200, with 14 hours on hold. **Review evidence** compares the model with rules on that same input and lets you save the decision record. All prices, rates and project messages are fictional. A freelancer entering their own project supplies the hours and rate.
 
 Agent Stack 48 · Specialized AI Agents · InnoSquadSolo48
 
@@ -22,10 +22,11 @@ For a failure case, remove `draft_02.pdf` and run **Review changes**. The receip
 
 Click **Try a $900 update** below the sample files. The fictional client adds an admin CSV export, multilingual support and a mobile layout. The example has 4, 8 and 6 extra hours at $50 per hour. The Korean example uses ₩50,000 per hour.
 
-1. Open **Edit estimate** to change the hours and rate. Download an itemized text estimate or use it in your reply. A new project starts without prices. USD is rounded to cents per line and KRW to whole won. The estimate includes only selected work. Removals carry no fee.
-2. Open **Client reply** and select **Try sample reply**. Compare the client's sentences with each proposed decision. You can override any of them. The proposed price falls from $900 to $200 when just the CSV export proceeds.
+1. Open **Edit estimate** to change the hours and rate. Download a PDF, save a plain text copy or include the estimate in your reply. The English and Korean PDFs show the hours, unit rate and active items. Sample rates are labelled. A Korean PDF embeds Noto Sans KR and is about 3 MB. For unsupported characters, use the text version. A new project starts without prices. USD is rounded to cents per line and KRW to whole won. The estimate includes only selected work. Removals carry no fee.
+2. Choose **Try the client’s reply** to open the example. Use **Client reply** for your own text. Compare the client's sentences with each proposed decision. You can override any of them. The proposed price falls from $900 to $200 when just the CSV export proceeds.
 3. Click **Apply decisions**. Only work marked **Proceed** enters the revised estimate. Pending items become questions and deferred requests are listed separately. The draft still asks for price approval. Any previously edited text is kept for review before you copy it.
-4. Reopen **Client reply** to undo the review or replace it with a newer response. This is a single follow-up review. A selected, unambiguous deadline can replace the earlier times. A partial or conflicting new time puts the calendar on hold. Updated form IDs can invalidate the ZIP.
+4. Try a second message in **Client reply**. Paste “The new deadline is Jan 15, 2027 at 16:00 UTC.” and choose **Review reply**. The CSV still costs $200. Each carried choice displays its previous evidence. Apply the revision and inspect the new reminder. You can reopen **Previous replies**, edit the last review or undo one message at a time.
+5. The review retains earlier scope decisions on recognized date-only and form-only messages. A message with other instructions needs a new scope check. The latest selected deadline controls the calendar. An incomplete deadline pauses it. A new explicit form version only replaces requirements for that ID. Conflicting versions in the same message block the delivery ZIP.
 
 The first pass matches explicit wording to individual work items. With MiniLM active, the follow-up review can also surface paraphrases such as “Please postpone the smartphone version” for a mobile layout. Semantic matches start at **Ask first**. Review unmatched sentences for new work and add it to the original update before estimating. No payment, email or calendar service is connected.
 
@@ -85,6 +86,8 @@ npm run test:browser
 npm run compare
 npm run compare -- --check
 npm run compare -- --transfer
+npm run compare -- --reminders
+npm run compare -- --studio
 ```
 
 The comparison submits the same fictional messages twice. The rules run blocks model assets. The other run checks that English MiniLM and multilingual MiniLM loaded for their respective inputs. The metric covers a single decision per message, whether the receipt flags a scope change. Selecting a sentence manually adds no credit. For individual predictions use `node tests/compare-scope.mjs --transfer --json`.
@@ -93,15 +96,17 @@ The comparison submits the same fictional messages twice. The rules run blocks m
 | --- | ---: | ---: | ---: | ---: |
 | Client portal, development | 28/32 | 32/32 | 0/16 | 0/16 |
 | Booking site, regression | 25/32 | 32/32 | 0/16 | 0/16 |
-| Volunteer portal and craft store, separate check | 31/48 | 47/48 | 1/24 | 0/24 |
+| Volunteer portal and craft store, regression | 32/48 | 48/48 | 0/24 | 0/24 |
+| Reminder phrasing, regression | 24/24 | 24/24 | 0/12 | 0/12 |
+| Podcast and camera rental, separate check | 22/32 | 31/32 | 0/16 | 1/16 |
 
-The first two sets informed development. The third contains 24 English and 24 Korean messages, written and frozen before the new classifier was fitted. In that set, rules found 7 of the 24 possible requests. MiniLM and rules together found 23. Both left all 24 routine messages alone. These are small, author-labelled examples, not measurements of real client outcomes. This comparison evaluates scope flags only. It does not evaluate Gemini Nano, price approvals, calendar parsing or document matching.
+The [32-message studio check](tests/scope-studio.json) was written after freezing the detection logic. Rules found six of the sixteen possible requests and left all sixteen routine updates alone. With MiniLM, the app found all sixteen requests and flagged one routine sentence, “Our editor has checked all twelve tracks.” In **View reply**, uncheck **Include in reply** to remove it. That correction earns no credit. The set has SHA-256 `b5070cc8c3cbecbc58f60dd73fe5228e9568640e3e08d2bb3ca5de3523ed32ca`.
 
-The miss matters. A client saying “It would be brilliant if the system sent a reminder the night before” can be mistaken for a scheduling instruction. The reviewer can select that sentence under **Other lines to review** to request clarification. This manual recovery receives no credit in the score.
+The other sets informed development. The [previous release](https://github.com/InnoSquadCorp/OneSmallUpdate/tree/4fc2eb289f559e6bcbefb2bfc3cf057b08376b76) missed an indirect request about sending reminders the night before an event. That 48-message set now serves as a regression check. On [24 additional reminder examples](tests/scope-reminders.json), the previous release missed six requests and flagged two routine updates. The revised filter distinguishes product triggers from personal reminders and project deadlines. All scores use small, fictional, author-labelled sets and measure automatic scope flags only. They do not measure client outcomes, Gemini Nano, price approval, calendar parsing or document matching.
 
 ### Reproduce the intent classifier
 
-Run `npm run fit` to regenerate `lib/intent-heads.json` from [the training examples](scripts/intent-examples.json). The offline fitter uses the same tokenizer, mean pooling and L2 normalization as the app. It trains a separate regularized logistic classifier on 36 request and 36 routine messages per language. The [transfer set](tests/scope-transfer.json) and both regression sets are excluded. Model margins route candidates for human review and are not shown as confidence percentages. The full 48-message file has SHA-256 `28ed63c6dd3c672c6a26448235791c054096a8659aa237bcf9142f24bfc028f8`.
+Run `npm run fit` to regenerate `lib/intent-heads.json` from [the training examples](scripts/intent-examples.json). The offline fitter uses the same tokenizer, mean pooling and L2 normalization as the app. It trains a separate regularized logistic classifier on 36 request and 36 routine messages per language. All five evaluation sets are excluded from fitting. Model margins route candidates for human review and are not shown as confidence percentages. The full 48-message file has SHA-256 `28ed63c6dd3c672c6a26448235791c054096a8659aa237bcf9142f24bfc028f8`.
 
 ## Limits
 

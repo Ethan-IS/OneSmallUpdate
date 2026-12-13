@@ -30,7 +30,7 @@ import {
 } from "../lib/review";
 import { Guide, Evidence, Overlay, type Panel } from "./dialog";
 import { phaseName, Receipt } from "./receipt";
-import { EstimatePanel, FollowUpPanel } from "./terms";
+import { EstimatePanel, FollowUpPanel, EstimateDownload } from "./terms";
 import { ReviewRecord } from "./record";
 import { ScanPanel } from "./scan";
 import { applyReply } from "../lib/followup";
@@ -108,6 +108,7 @@ export default function App() {
     setPanel(showReply ? "scope" : null);
   }
   const titles = {
+    sampleFollow: en ? "Review client reply" : "고객 답변 검토",
     record: en ? "Review evidence" : "판단 근거",
     estimate: en ? "Estimate extras" : "추가 작업 견적",
     follow: en ? "Review client reply" : "고객 답변 검토",
@@ -146,6 +147,7 @@ export default function App() {
     signal: AbortSignal,
     shiftFocus: boolean,
     quick = false,
+    pricePreview = false,
   ) {
     if (!input.original.trim() || !input.update.trim()) {
       setError(
@@ -158,6 +160,11 @@ export default function App() {
     }
     setReview(null);
     try {
+      if (pricePreview && !quick) {
+        const early = await reviewProject(input, () => {}, signal, false);
+        signal.throwIfAborted();
+        setReview(early);
+      }
       const report = await reviewProject(
         input,
         (p) => {
@@ -241,7 +248,7 @@ export default function App() {
       signal.throwIfAborted();
       const withFiles = { ...input, files };
       setProject(withFiles);
-      await analyze(withFiles, signal, shiftFocus);
+      await analyze(withFiles, signal, shiftFocus, false, withEstimate);
     } catch {
       if (!signal.aborted) {
         setPhase(null);
@@ -529,14 +536,34 @@ export default function App() {
                 {error}
               </p>
             )}
-            <button className="primary" type="submit" disabled={!!phase}>
-              {phase
-                ? phaseName(phase, en)
-                : en
-                  ? "Review changes"
-                  : "변경 사항 검토"}{" "}
-              {!phase && <ArrowRight />}
-            </button>
+            {demo && quoted && !phase && estimate?.ready ? (
+              deal.reply ? (
+                <EstimateDownload
+                  locale={locale}
+                  p={estimate}
+                  sample={!!deal.pricing?.sample}
+                  prominent
+                />
+              ) : (
+                <button
+                  className="primary"
+                  type="button"
+                  onClick={() => setPanel("sampleFollow")}
+                >
+                  {en ? "Try the client’s reply" : "고객 답변으로 다시 계산"}{" "}
+                  <ArrowRight />
+                </button>
+              )
+            ) : (
+              <button className="primary" type="submit" disabled={!!phase}>
+                {phase
+                  ? phaseName(phase, en)
+                  : en
+                    ? "Review changes"
+                    : "변경 사항 검토"}{" "}
+                {!phase && <ArrowRight />}
+              </button>
+            )}
           </form>
           <Receipt
             locale={locale}
@@ -544,6 +571,7 @@ export default function App() {
             phase={phase}
             open={setPanel}
             estimate={estimate}
+            edits={edits}
             deal={deal}
             quick={() => void analyze(project, begin(), true, true)}
           />
@@ -585,7 +613,7 @@ export default function App() {
               deal={deal}
               save={save}
             />
-          ) : panel === "follow" && baseReview ? (
+          ) : (panel === "follow" || panel === "sampleFollow") && baseReview ? (
             <FollowUpPanel
               locale={locale}
               original={baseReview}
@@ -594,6 +622,7 @@ export default function App() {
               save={save}
               project={project}
               sample={demo && quoted}
+              startSample={panel === "sampleFollow"}
             />
           ) : (
             review && (

@@ -1,3 +1,4 @@
+import { reminderKind } from "./reminders";
 import { DateTime } from "luxon";
 import { en } from "chrono-node";
 import type { Locale } from "./base";
@@ -113,6 +114,16 @@ export function findTiming(original: string, update: string): Timing {
       .map((s) => s.trim())
       .filter(Boolean)) {
       const matches = [...quote.matchAll(datePattern)];
+      // Keep independent delivery commitments even if a notification is
+      // requested in the same message.
+      const relativeAlert =
+        reminderKind(quote) &&
+        !movedTime.test(quote) &&
+        !unresolvedTime.test(quote) &&
+        !/\b(?:due (?:on|by|tomorrow)|deadline (?:is|on|for)|deliver(?:y)? (?:by|on)|submit by|by (?:next|tomorrow|friday))\b|(?:마감|납기|기한)(?:은|이|일은|일이)|까지/i.test(
+          quote,
+        );
+      if (relativeAlert && !matches.length) continue;
       if (
         !due.test(quote) &&
         !matches.some((m) => m[0].length >= quote.length * 0.8)

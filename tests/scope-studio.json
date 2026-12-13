@@ -1,0 +1,50 @@
+[
+  {
+    "language": "en",
+    "brief": "Design a podcast website with a list of episodes, an audio player and a short bio for each guest.",
+    "flag": [
+      "Can listeners pick up where they left off on another device?",
+      "An RSS feed for the bonus episodes would be handy.",
+      "Please add transcripts underneath the player.",
+      "How about letting sponsors see their own listening stats?",
+      "It would save us a lot of time if guests could upload their own photos.",
+      "We also want private links for early access.",
+      "Is there a way to play at double speed?",
+      "The host is hoping for a Spanish edition of every episode page."
+    ],
+    "skip": [
+      "The player looks great on my phone.",
+      "Thanks for catching the typo in the guest bio.",
+      "The sponsor sent the rest of the audio files.",
+      "Thursday works for the walkthrough.",
+      "Can you confirm you got our message?",
+      "The episode list is exactly what we agreed on.",
+      "Please keep the current layout as agreed.",
+      "Our editor has checked all twelve tracks."
+    ]
+  },
+  {
+    "language": "ko",
+    "brief": "촬영 장비 대여점의 웹사이트입니다. 장비 목록과 상세 사진, 대여 문의 양식을 만듭니다.",
+    "flag": [
+      "대여자가 반납할 때 사진을 올릴 수 있을까요?",
+      "장비별로 다음 달 예약 현황도 달력으로 보고 싶어요.",
+      "일주일 이상 빌리면 자동으로 할인되면 좋겠어요.",
+      "카메라 두 대의 사양을 나란히 비교하는 건 어떨까요?",
+      "보증금 결제 버튼을 추가해 주세요.",
+      "자주 빌리는 장비는 즐겨찾기에 넣어 두고 싶습니다.",
+      "주문서를 엑셀로 받을 수 있는 방법이 있나요?",
+      "예약 전날 고객에게 자동 문자가 가면 편하겠네요."
+    ],
+    "skip": [
+      "장비 목록 확인했습니다.",
+      "대여 문의 양식은 그대로 두면 됩니다.",
+      "촬영팀이 사진을 다시 보냈어요.",
+      "다음 주 화요일에 회의 가능하신가요?",
+      "마감은 2027년 1월 22일 18:00 KST로 확정했습니다.",
+      "요청하신 자료는 메일로 전달했습니다.",
+      "처음 합의한 세 페이지면 충분합니다.",
+      "보내주신 견적서 잘 받았어요."
+    ]
+  }
+]

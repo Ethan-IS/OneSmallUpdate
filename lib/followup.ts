@@ -1,6 +1,6 @@
 import type { Project } from "./base";
 import { findTiming, type Timing } from "./deadline";
-import { inspectFiles, mentionsForm } from "./documents";
+import { inspectFiles, mentionsForm, withoutFormIDs } from "./documents";
 import type { Change, Review } from "./review";
 import type { Decision, FollowUp, Resolution } from "./estimate";
 
@@ -160,25 +160,79 @@ export function replyTiming(text: string): Timing {
   return { ...timing, dates };
 }
 
+export function replyHistory(latest?: FollowUp) {
+  const history: FollowUp[] = [];
+  for (let p = latest; p; p = p.previous) history.push(p);
+  return history.reverse();
+}
+
+// Only inherit decisions for narrowly scoped logistics updates. Stripping
+// recognized references first prevents a second instruction on the same line
+// ("Hold CSV, deadline ...") from re-authorizing the old price.
+function logisticsOnly(text: string) {
+  let found = false;
+  for (const line of replyLines(text)) {
+    if (/^(?:thanks|thank you|감사합니다)[.!]*$/i.test(line)) continue;
+    const timing = replyTiming(line);
+    if (!timing.dates.length && !mentionsForm(line)) return false;
+    let rest = withoutFormIDs(line);
+    for (const date of timing.dates) {
+      // A partial date may use the entire line as its raw evidence.
+      if (date.time !== null) rest = rest.replace(date.raw, " ");
+    }
+    rest = rest
+      .replace(
+        /\b(?:a|an|our|the|new|only|final|deadline|due|delivery|date|time|is|at|to|has|been|moved|changed|now|on|by|for|please|use|submit|form|pdf|version|instead|of|replace|with|and)\b/gi,
+        " ",
+      )
+      .replace(
+        /(?:최종|변경된|새로운|새|마감일?|기한|납기일?|시간|양식|제출|서식|버전|문서|사용|해\s*주세요|써\s*주세요|으로|로|입니다|합니다|변경|대신|은|는|을|를|이|가|만|와|과)/g,
+        " ",
+      )
+      .replace(/[\s.,:!-]/g, "");
+    if (rest) return false;
+    found = true;
+  }
+  return found;
+}
+
+export function mergeReply(
+  previous: FollowUp | undefined,
+  next: FollowUp,
+): FollowUp {
+  if (!previous) return next;
+  if (previous.text.trim() === next.text.trim()) return previous;
+  const decisions = new Map(next.decisions);
+  if (logisticsOnly(next.text)) {
+    for (const [key, row] of decisions) {
+      const old = previous.decisions.get(key);
+      if (old && !row.evidence && old.decision !== "pending")
+        decisions.set(key, { ...old, carried: true });
+    }
+  }
+  return { ...next, previous, decisions };
+}
+
 export function applyReply(
   review: Review,
   project: Project,
   reply?: FollowUp,
 ): Review {
   if (!reply) return review;
-  const latest = replyTiming(reply.text);
+  const history = replyHistory(reply);
+  const forms = history.filter((r) => r.useForms).map((r) => r.text);
+  let timing = review.timing;
+  for (const entry of history) {
+    if (!entry.useDeadline) continue;
+    const latest = replyTiming(entry.text);
+    if (latest.dates.length) timing = latest;
+  }
   return {
     ...review,
-    timing: reply.useDeadline && latest.dates.length ? latest : review.timing,
-    files:
-      reply.useForms && mentionsForm(reply.text)
-        ? inspectFiles(
-            project.original,
-            project.update,
-            project.files,
-            reply.text,
-          )
-        : review.files,
+    timing,
+    files: forms.length
+      ? inspectFiles(project.original, project.update, project.files, forms)
+      : review.files,
   };
 }
 

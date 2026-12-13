@@ -5,6 +5,9 @@ import { kst } from "../lib/deadline";
 import { mentionsForm, labelFor } from "../lib/documents";
 import {
   applyReply,
+  mergeReply,
+  replyHistory,
+  suggestReply,
   reviewResponse,
   unlinkedLines,
   replyTiming,
@@ -93,6 +96,73 @@ function Total({
         </strong>
       </div>
     </div>
+  );
+}
+
+export function EstimateDownload({
+  p,
+  locale,
+  sample,
+  prominent = false,
+}: {
+  p: Proposal;
+  locale: Locale;
+  sample: boolean;
+  prominent?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const en = locale === "en";
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  async function download() {
+    setFailed(false);
+    setBusy(true);
+    try {
+      const { estimatePDF } = await import("../lib/estimatePdf");
+      const pdf = await estimatePDF(p, locale, sample);
+      if (active.current)
+        saveBlob(pdf, sample ? "sample-estimate.pdf" : "estimate.pdf");
+    } catch {
+      if (active.current) setFailed(true);
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={prominent ? "primary" : undefined}
+        onClick={download}
+        disabled={!p.ready || busy}
+      >
+        <Download />
+        {busy
+          ? en
+            ? "Preparing PDF…"
+            : "PDF 만드는 중…"
+          : prominent
+            ? en
+              ? "Download revised PDF"
+              : "수정 견적서 PDF 받기"
+            : en
+              ? "Download PDF"
+              : "PDF 받기"}
+      </button>
+      {failed && (
+        <p className="caution" role="alert">
+          {en
+            ? "PDF unavailable. Check unsupported characters or download the text version in Edit estimate."
+            : "PDF를 생성할 수 없습니다. 지원하지 않는 문자가 있는지 확인하거나 견적 편집에서 텍스트로 받으세요."}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -235,6 +305,7 @@ export function EstimatePanel({ locale, original, edits, deal, save }: Props) {
         {en ? "Use in reply" : "회신에 반영"} <ArrowRight />
       </button>
       <div className="minor-actions">
+        <EstimateDownload p={p} locale={locale} sample={!!pricing.sample} />
         <button
           disabled={!p.ready}
           onClick={() => {
@@ -248,7 +319,7 @@ export function EstimatePanel({ locale, original, edits, deal, save }: Props) {
           }}
         >
           <Download />
-          {en ? "Download estimate" : "견적 다운로드"}
+          {en ? "Text (.txt)" : "텍스트 받기"}
         </button>
         {deal.pricing && (
           <button onClick={() => save({ ...deal, pricing: undefined })}>
@@ -269,10 +340,16 @@ export function FollowUpPanel({
   save,
   project,
   sample,
-}: Props & { project: Project; sample: boolean }) {
+  startSample,
+}: Props & { project: Project; sample: boolean; startSample: boolean }) {
   const en = locale === "en";
-  const [text, setText] = useState(deal.reply?.text ?? "");
-  const [next, preview] = useState<FollowUp | undefined>(deal.reply);
+  const [text, setText] = useState(
+    startSample ? quoteExample[locale].reply : "",
+  );
+  const [next, preview] = useState<FollowUp | undefined>(() =>
+    startSample ? suggestReply(lineItems(original, edits), text) : undefined,
+  );
+  const previousMessages = replyHistory(deal.reply);
   const previous = proposal(original, deal, edits);
   const revised = proposal(original, { ...deal, reply: next }, edits);
   const timing = next && replyTiming(next.text);
@@ -295,7 +372,7 @@ export function FollowUpPanel({
         original.engine,
         controller.signal,
       );
-      if (!controller.signal.aborted) preview(proposed);
+      if (!controller.signal.aborted) preview(mergeReply(deal.reply, proposed));
     } catch (err) {
       if (!controller.signal.aborted) throw err;
     } finally {
@@ -304,11 +381,43 @@ export function FollowUpPanel({
   }
   return (
     <>
+      {deal.reply && (
+        <div className="history">
+          <details>
+            <summary>
+              {en ? "Previous replies" : "이전 답변"} ·{" "}
+              {previousMessages.length}
+            </summary>
+            <button
+              type="button"
+              onClick={() => {
+                active.current?.abort();
+                setBusy(false);
+                setText(deal.reply!.text);
+                preview(deal.reply);
+              }}
+            >
+              {en ? "Edit last review" : "마지막 검토 수정"}
+            </button>
+            {previousMessages.map((message, index) => (
+              <p key={index}>
+                {index + 1}. {message.text}
+              </p>
+            ))}
+          </details>
+          <button
+            onClick={() => save({ ...deal, reply: deal.reply?.previous })}
+          >
+            <RotateCcw />
+            {en ? "Undo reply review" : "답변 반영 취소"}
+          </button>
+        </div>
+      )}
       <div className="reply-top">
         <label className="draft-label" htmlFor="follow">
           {en ? "Client’s latest message" : "고객의 최신 답변"}
         </label>
-        {sample && (
+        {sample && !startSample && (
           <button onClick={() => analyze(quoteExample[locale].reply)}>
             {en ? "Try sample reply" : "예시 답변 넣기"}
           </button>
@@ -317,7 +426,7 @@ export function FollowUpPanel({
       <textarea
         id="follow"
         value={text}
-        rows={4}
+        rows={3}
         maxLength={4000}
         placeholder={
           en
@@ -351,8 +460,8 @@ export function FollowUpPanel({
         <>
           <p className="muted">
             {en
-              ? "Check these suggested decisions. Only Proceed items enter the new estimate."
-              : "제안된 분류를 확인하세요. 진행 항목만 새 견적에 포함됩니다."}
+              ? "Check each choice. Only “Proceed” affects the price."
+              : "각 항목을 확인하세요. ‘진행’만 견적에 포함됩니다."}
           </p>
           {revised.rows.map(({ item, decision }) => {
             const match = next.decisions.get(item.quote);
@@ -360,6 +469,11 @@ export function FollowUpPanel({
               <div className="decision-row" key={item.quote}>
                 <div>
                   <b>{item.title}</b>
+                  {match?.carried && (
+                    <small className="prior">
+                      {en ? "From earlier reply" : "이전 답변 유지"}
+                    </small>
+                  )}
                   {match?.semantic && (
                     <small className="code">
                       {en
@@ -369,6 +483,11 @@ export function FollowUpPanel({
                   )}
                   <small>
                     {match?.evidence ||
+                      (match?.carried
+                        ? en
+                          ? "Your earlier selection"
+                          : "이전 검토에서 직접 선택"
+                        : null) ||
                       (en
                         ? "No clear match. Choose manually."
                         : "명확한 근거가 없습니다. 직접 선택하세요.")}
@@ -457,30 +576,24 @@ export function FollowUpPanel({
               </span>
             </label>
           )}
-          {deal.pricing && (
-            <Total p={revised} previous={previous} locale={locale} />
-          )}
-          <p className="muted">
-            {en
-              ? "This replaces the previous reply review. Confirm new requests separately. Proceed does not approve a fee."
-              : "이전 답변 검토를 대체합니다. 새로 들어온 요청은 별도 검토하세요. 진행 항목도 금액은 다시 확인합니다."}
-          </p>
-          <button
-            className="primary"
-            onClick={() => save({ ...deal, reply: next })}
-          >
-            <Check />
-            {en ? "Apply decisions" : "검토 결과 반영"}
-          </button>
+          <div className="follow-footer">
+            {deal.pricing && (
+              <Total p={revised} previous={previous} locale={locale} />
+            )}
+            <button
+              className="primary"
+              onClick={() => save({ ...deal, reply: next })}
+            >
+              <Check />
+              {en ? "Apply decisions" : "검토 결과 반영"}
+            </button>
+            <small>
+              {en
+                ? "You still need the client’s approval for the price."
+                : "추가 금액은 별도로 고객의 승인을 받아야 합니다."}
+            </small>
+          </div>
         </>
-      )}
-      {deal.reply && (
-        <div className="minor-actions">
-          <button onClick={() => save({ ...deal, reply: undefined })}>
-            <RotateCcw />
-            {en ? "Undo reply review" : "답변 반영 취소"}
-          </button>
-        </div>
       )}
     </>
   );
