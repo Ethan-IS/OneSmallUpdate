@@ -2,19 +2,19 @@
 
 A freelancer gets three "tiny" changes on delivery day. At the sample rate they add up to **18 hours and $900**. The client wants only the four-hour export now. What should the freelancer quote, when should they check delivery, and which PDFs should they send?
 
-**[Try the $900 case](https://innosquadcorp.github.io/OneSmallUpdate/?demo=quote)** · [Try an indirect request](https://innosquadcorp.github.io/OneSmallUpdate/?demo=indirect) · [한국어 데모](https://innosquadcorp.github.io/OneSmallUpdate/?demo=quote&lang=ko)
+**[Try the $900 case](https://ethan-is.github.io/OneSmallUpdate/?demo=quote)** · [Try an indirect request](https://ethan-is.github.io/OneSmallUpdate/?demo=indirect) · [한국어 데모](https://ethan-is.github.io/OneSmallUpdate/?demo=quote&lang=ko)
 
 In the first demo, select **Try the client’s reply → Apply decisions → Download revised PDF**. The receipt changes to $200, with 14 hours on hold. **Review evidence** compares the model with rules on that same input and lets you save the decision record. All prices, rates and project messages are fictional. A freelancer entering their own project supplies the hours and rate.
 
-[Try the two-task field test](https://innosquadcorp.github.io/OneSmallUpdate/pilot/) · [한국어 체험](https://innosquadcorp.github.io/OneSmallUpdate/pilot/?lang=ko) · [Study protocol, pricing assumptions and sources](PILOT.md)
+[Try the two-task field test](https://ethan-is.github.io/OneSmallUpdate/pilot/) · [한국어 체험](https://ethan-is.github.io/OneSmallUpdate/pilot/?lang=ko) · [Study protocol, pricing assumptions and sources](PILOT.md)
 
-The field test compares manual and assisted quotes. It only shares a response if the participant copies it and sends it privately. No independent responses or purchases are claimed. The [local report](https://innosquadcorp.github.io/OneSmallUpdate/pilot/report/) accepts codes and lets you change cost assumptions.
+The field test compares manual and assisted quotes. It only shares a response if the participant copies it and sends it privately. No independent responses or purchases are claimed. The [local report](https://ethan-is.github.io/OneSmallUpdate/pilot/report/) accepts codes and lets you change cost assumptions.
 
 Agent Stack 48 · Specialized AI Agents · InnoSquadSolo48
 
 ## Run the example
 
-The [basic example](https://innosquadcorp.github.io/OneSmallUpdate/) opens a fictional client project and reads three real PDFs. Review the three lines on the change receipt.
+The [basic example](https://ethan-is.github.io/OneSmallUpdate/) opens a fictional client project and reads three real PDFs. Review the three lines on the change receipt.
 
 1. **Scope**. Open the reply to compare the new admin CSV export with the original work. Check which requests belong in the reply, edit it and copy it. Edits survive closing the panel. Changing the inputs or attachments resets them.
 2. **Deadline**. The client says 17:00 UTC and the portal says 16:00 UTC on December 18, 2026. Compare the two sources in Seoul time. Download an iCalendar event at the earlier time with an alert one hour before.
@@ -107,7 +107,7 @@ The comparison submits the same fictional messages twice. The rules run blocks m
 
 The [32-message studio check](tests/scope-studio.json) was written after freezing the detection logic. Rules found six of the sixteen possible requests and left all sixteen routine updates alone. With MiniLM, the app found all sixteen requests and flagged one routine sentence, “Our editor has checked all twelve tracks.” In **View reply**, uncheck **Include in reply** to remove it. That correction earns no credit. The set has SHA-256 `b5070cc8c3cbecbc58f60dd73fe5228e9568640e3e08d2bb3ca5de3523ed32ca`.
 
-The other sets informed development. The [previous release](https://github.com/InnoSquadCorp/OneSmallUpdate/tree/4fc2eb289f559e6bcbefb2bfc3cf057b08376b76) missed an indirect request about sending reminders the night before an event. That 48-message set now serves as a regression check. On [24 additional reminder examples](tests/scope-reminders.json), the previous release missed six requests and flagged two routine updates. The revised filter distinguishes product triggers from personal reminders and project deadlines. All scores use small, fictional, author-labelled sets and measure automatic scope flags only. They do not measure client outcomes, Gemini Nano, price approval, calendar parsing or document matching.
+The other sets informed development. The [previous release](https://github.com/Ethan-IS/OneSmallUpdate/tree/4fc2eb289f559e6bcbefb2bfc3cf057b08376b76) missed an indirect request about sending reminders the night before an event. That 48-message set now serves as a regression check. On [24 additional reminder examples](tests/scope-reminders.json), the previous release missed six requests and flagged two routine updates. The revised filter distinguishes product triggers from personal reminders and project deadlines. All scores use small, fictional, author-labelled sets and measure automatic scope flags only. They do not measure client outcomes, Gemini Nano, price approval, calendar parsing or document matching.
 
 ### Reproduce the intent classifier
 
