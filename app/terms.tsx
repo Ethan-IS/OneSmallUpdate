@@ -341,10 +341,16 @@ export function FollowUpPanel({
   project,
   sample,
   startSample,
-}: Props & { project: Project; sample: boolean; startSample: boolean }) {
+  fixedExample,
+}: Props & {
+  project: Project;
+  sample: boolean;
+  startSample: boolean;
+  fixedExample?: string;
+}) {
   const en = locale === "en";
   const [text, setText] = useState(
-    startSample ? quoteExample[locale].reply : "",
+    startSample ? (fixedExample ?? quoteExample[locale].reply) : "",
   );
   const [next, preview] = useState<FollowUp | undefined>(() =>
     startSample ? suggestReply(lineItems(original, edits), text) : undefined,
@@ -425,6 +431,7 @@ export function FollowUpPanel({
       </div>
       <textarea
         id="follow"
+        readOnly={!!fixedExample}
         value={text}
         rows={3}
         maxLength={4000}

@@ -14,6 +14,7 @@
     "check": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "node tests/reply-flow.mjs",
+    "test:pilot": "node tests/pilot-flow.mjs",
     "fit": "npm run assets && tsx scripts/fit-intent.ts",
     "compare": "node tests/compare-scope.mjs",
     "preview": "serve out -l 4308 --no-clipboard"

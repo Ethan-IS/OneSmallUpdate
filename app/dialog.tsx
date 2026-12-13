@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, Download, X } from "lucide-react";
-import { type Locale } from "../lib/base";
+import { assetURL, type Locale } from "../lib/base";
 import { type Deal, proposal } from "../lib/estimate";
 import { calendar, kst } from "../lib/deadline";
 import { labelFor, makeArchive } from "../lib/documents";
@@ -112,6 +112,19 @@ export function Guide({ locale }: { locale: Locale }) {
         {en
           ? "List required form IDs and versions in your text, for example OPS-14 v2. Use PDFs with a labelled form code or a standalone ID heading. The latest explicit revision for each ID takes priority. Add up to 5 PDFs, each up to 10 MB and 40 pages. For image-only scans, run OCR and check the extracted text before using it. Check the matched codes before downloading."
           : "요청문에 OPS-14 v2 같은 서류 번호와 버전을 적으세요. PDF에 양식 번호가 항목이나 독립된 제목으로 표시되어야 합니다. 같은 번호는 새 요청의 버전을 우선합니다. 스캔본은 OCR로 읽고 추출한 내용을 직접 확인하세요. PDF를 최대 5개까지 추가하고, 일치한 코드를 확인한 뒤 다운로드하세요. 파일당 최대 10MB, 40쪽입니다."}
+      </p>
+      <h3>{en ? "Try a field test" : "견적 체험"}</h3>
+      <p>
+        <a
+          style={{ color: "var(--blue)", textDecoration: "underline" }}
+          href={assetURL("pilot/?lang=" + locale)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {en
+            ? "Compare manual and assisted quotes in a new tab"
+            : "새 탭에서 직접 계산과 앱 견적 비교하기"}
+        </a>
       </p>
       <h3>{en ? "On this device" : "기기 안에서 처리"}</h3>
       <p>

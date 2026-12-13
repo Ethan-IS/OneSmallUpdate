@@ -6,6 +6,10 @@ A freelancer gets three "tiny" changes on delivery day. At the sample rate they 
 
 In the first demo, select **Try the client’s reply → Apply decisions → Download revised PDF**. The receipt changes to $200, with 14 hours on hold. **Review evidence** compares the model with rules on that same input and lets you save the decision record. All prices, rates and project messages are fictional. A freelancer entering their own project supplies the hours and rate.
 
+[Try the two-task field test](https://innosquadcorp.github.io/OneSmallUpdate/pilot/) · [한국어 체험](https://innosquadcorp.github.io/OneSmallUpdate/pilot/?lang=ko) · [Study protocol, pricing assumptions and sources](PILOT.md)
+
+The field test compares manual and assisted quotes. It only shares a response if the participant copies it and sends it privately. No independent responses or purchases are claimed. The [local report](https://innosquadcorp.github.io/OneSmallUpdate/pilot/report/) accepts codes and lets you change cost assumptions.
+
 Agent Stack 48 · Specialized AI Agents · InnoSquadSolo48
 
 ## Run the example
@@ -83,6 +87,7 @@ With the production preview running, open a second terminal and run the followin
 ```sh
 npx playwright install chromium --only-shell
 npm run test:browser
+npm run test:pilot
 npm run compare
 npm run compare -- --check
 npm run compare -- --transfer
