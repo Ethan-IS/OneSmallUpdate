@@ -1,4 +1,4 @@
 :HL["/OneSmallUpdate/_next/static/css/92faad1a116c2606.css","style"]
-:HL["/OneSmallUpdate/_next/static/css/1f24ca2749795247.css","style"]
+:HL["/OneSmallUpdate/_next/static/css/6c62a2050077c8c7.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"OP6pmS8sFHO4KS9yaZEvf","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"0EJnSRz6DYNdb0tGL_RX4","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
